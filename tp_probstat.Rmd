@@ -1,117 +1,131 @@
 ---
-title: "TP statistique descriptive et régression"
+title: "Statistique descriptive et régression sous R"
+subtitle: "TP à rendre, Master MLSD, Université Paris Cité"
+author: "Anis DJEMAI et Achraf SAIGHI"
+date: "Décembre 2026"
 output:
   pdf_document:
     latex_engine: xelatex
+    number_sections: true
+    fig_caption: true
+    pandoc_args: ["--columns=200"]
+geometry: margin=2.2cm
+fontsize: 11pt
+lang: fr
+header-includes:
+  - \AtBeginDocument{\renewcommand{\tablename}{Tableau}}
+  - \setcounter{tocdepth}{2}
+  - \usepackage{float}
+  - \usepackage{fvextra}
+  - \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}
+  - \renewcommand{\topfraction}{0.9}
+  - \renewcommand{\bottomfraction}{0.8}
+  - \renewcommand{\textfraction}{0.07}
+  - \renewcommand{\floatpagefraction}{0.85}
+  - \setlength{\textfloatsep}{10pt plus 2pt minus 4pt}
+  - \setlength{\floatsep}{8pt plus 2pt minus 2pt}
+  - \setlength{\intextsep}{8pt plus 2pt minus 2pt}
 ---
- 
-  # Partie 1
-  # 1 — Importation et qualité des données
 
-  ## 1- Importer le fichier dans R. Indiquer le nombre d’observations, le nombre de variables et l’unité statistique. Présenter les cinq premières lignes sans divulguer d’informations personnelles.
+```{r setup, include=FALSE}
+# Le code reste dans ce fichier (et dans le .R obtenu par knitr::purl()),
+# mais n'est pas affiché dans le corps du rapport : il figure en annexe E.
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      fig.align = "center", fig.pos = "htbp", fig.width = 7, fig.height = 2.9,
+                      out.width = "75%")
+library(MASS)
+library(knitr)
+options(OutDec = ",")   # virgule décimale dans les tableaux et le texte
+```
 
-```{r}
+\newpage
+\tableofcontents
+\newpage
+
+# Introduction
+
+Ce TP porte sur deux jeux de données. Le premier, `Recensement.txt`, est un extrait de l'enquête américaine CPS de juillet 2012 qui décrit 599 salariés. On y étudie surtout le salaire horaire : comment le résumer, et comment il varie selon la profession, le sexe, le niveau d'études, l'âge et l'appartenance syndicale. Le second, `Boston` (package `MASS`, recensement de 1970), sert à modéliser la valeur médiane des logements en fonction de la part de population à faible statut socio-économique, d'abord par une droite puis par des modèles plus souples.
+
+Les deux jeux de données sont anciens et l'analyse reste descriptive : les écarts observés ne permettent de conclure ni à un effet causal ni à une discrimination. Le rapport reprend les résultats principaux ; toutes les analyses demandées sont dans le script R, et les compléments, les questions transversales et le code complet sont en annexe.
+
+# Données et méthodes
+
+## Les données du recensement
+
+*Méthode* : Import avec `read.table()`, dimensions avec `dim()`, aperçu avec `head()`.
+
+```{r import}
+# Partie 1 - Q1 : import, dimensions, unité statistique, cinq premières lignes
 recens <- read.table("Recensement.txt", header = TRUE, sep = "\t")
-dim(recens)
-names(recens)
-head(recens, 5)
+dims <- dim(recens)
+apercu <- head(recens, 5)
+names(apercu) <- c("AGE", "SEXE", "REG", "MARI", "SAL", "SYND", "CAT", "ETUD", "PERS", "ENF", "REV")
+kable(apercu, caption = "\\label{tab:import}Cinq premières lignes du fichier Recensement.txt (noms de colonnes abrégés : REG = REGION, MARI = STAT\\_MARI, SAL = SAL\\_HOR, SYND = SYNDICAT, CAT = CATEGORIE, ETUD = NIV\\_ETUDES, PERS = NB\\_PERS, ENF = NB\\_ENF, REV = REV\\_FOYER)")
 ```
 
-  - **Nombre d'observations** : 599 individus.
-  - **Nombre de variables** : 11 colonnes.
-  - **Unité statistique** : Un travailleur / individu recensé.
+Le fichier compte **`r dims[1]` observations** et **`r dims[2]` variables**. L'unité statistique est l'individu salarié recensé : une ligne correspond à une personne. Le fichier ne contient ni nom ni identifiant, si bien que les cinq premières lignes (Tableau \ref{tab:import}) ne divulguent aucune information personnelle.
 
+## Nature des variables
 
-  ## 2. Identifier le type statistique de chaque variable (qualitative nominale, ordinale, quantitative discrète ou continue). Justifier les cas discutables, notamment NIV_ETUDES, CATEGORIE et REV_FOYER.
+*Méthode* : Types identifiés à partir du dictionnaire ; codes convertis en facteurs avec `as.factor()`.
 
-  ### Classification des variables :
-
-  - **AGE** : **Quantitative continue**. La nature d'une variable dépend de l'ensemble de ses valeurs possibles (ici un intervalle de ℝ) et non des valeurs mesurées : l'âge est enregistré en années entières, mais ce n'est qu'un arrondi de mesure.
-  - **SEXE** : **Qualitative nominale** (binaire : `F`, `M`, pas d'ordre hiérarchique).
-  - **REGION** : **Qualitative nominale** (4 zones géographiques : `NE`, `NW`, `S`, `W`, sans ordre naturel).
-  - **STAT_MARI** : **Qualitative nominale** (modalités : `C`, `D`, `M`, `S`, `V`, sans hiérarchie).
-  - **SAL_HOR** : **Quantitative continue**.
-  - **SYNDICAT** : **Qualitative nominale** (dichotomique : `non`, `oui`).
-  - **NB_PERS** : **Quantitative discrète** : dénombrement (valeurs entières).
-  - **NB_ENF** : **Quantitative discrète** : dénombrement (valeurs entières).
-
-  ### Justification des cas discutables :
-
-  1. **`CATEGORIE` (valeurs de 1 à 10)** :
-    - **Type : Qualitative nominale codée numériquement**.
-    - *Justification* : Les entiers de 1 à 10 représentent des catégories socioprofessionnelles ou secteurs d'emploi. Il n'existe aucune relation d'ordre mathématique ou hiérarchique entre eux (la catégorie 4 n'est pas le « double » de la catégorie 2). Calculer une moyenne ou une somme sur cette variable n'a aucun sens statistique. Le fait que R l'enregistre comme `integer` est uniquement un format de stockage.
-
-  2. **`NIV_ETUDES` (valeurs de 32 à 46)** :
-    - **Type : Qualitative ordinale codée numériquement**.
-    - *Justification* : Ces codes correspondent aux paliers de diplômes obtenus (classification standard du recensement/CPS). Il existe une relation d'ordre naturelle et croissante (un niveau 43 = Licence est supérieur à 39 = Bac), ce qui en fait une variable **ordinale**. Ce n'est pas une variable quantitative discrète car l'écart numérique entre deux codes successifs ne correspond pas à un nombre d'années d'études fixe ou régulier.
-
-  3. **`REV_FOYER` (valeurs de 1 à 16)** :
-    - **Type : Qualitative ordinale (tranches de revenu)**.
-    - *Justification* : Bien que le revenu soit une grandeur continue à la base, cette variable est enregistrée ici sous forme de 16 classes/tranches ordonnées (de la plus basse à la plus élevée). Les intervalles entre chaque tranche n'étant pas nécessairement constants, il s'agit d'une variable qualitative ordinale (on ne peut pas effectuer d'opérations arithmétiques directes sur ces numéros de tranche sans biais).
-
-```{r}
-recens$CATEGORIE <- as.factor(recens$CATEGORIE)
+```{r types}
+# Partie 1 - Q2 : type statistique des variables (conversion en facteurs)
+recens$CATEGORIE  <- as.factor(recens$CATEGORIE)
 recens$NIV_ETUDES <- as.factor(recens$NIV_ETUDES)
-recens$REV_FOYER <- as.factor(recens$REV_FOYER)
+recens$REV_FOYER  <- as.factor(recens$REV_FOYER)
 ```
 
-## 3. Vérifier les types R, les modalités réellement présentes, les valeurs manquantes et les éventuels doublons. Produire un tableau synthétique de contrôle.
+AGE et SAL_HOR sont **quantitatives continues** : la nature d'une variable dépend de l'ensemble de ses valeurs possibles (un intervalle de $\mathbb{R}$), et non des valeurs enregistrées ; l'âge en années entières n'est qu'un arrondi de mesure. NB_PERS et NB_ENF sont **quantitatives discrètes** (dénombrements). SEXE, REGION, STAT_MARI et SYNDICAT sont **qualitatives nominales**, sans ordre entre les modalités. Trois cas demandent une justification :
 
-```{r}
-# . R Types
-str(recens)
+- **CATEGORIE (codes 1 à 10)** est **qualitative nominale codée numériquement** : les codes désignent des familles de professions sans ordre (la catégorie 4 n'est pas le « double » de la catégorie 2), et une moyenne de ces codes n'aurait aucun sens. Le type `integer` donné par R n'est qu'un format de stockage.
+- **NIV_ETUDES (codes 32 à 46)** est **qualitative ordinale** : les codes suivent un ordre croissant de diplôme, mais l'écart entre deux codes ne correspond pas à un nombre fixe d'années d'études, ce qui exclut un traitement quantitatif.
+- **REV_FOYER (classes 1 à 16)** est **quantitative continue** par nature : le revenu du foyer peut prendre toute valeur d'un intervalle de $\mathbb{R}$, et c'est l'ensemble des valeurs possibles qui détermine le type, non la façon dont il est enregistré. Le fichier ne donne cependant que des classes ordonnées de largeurs inégales : on ne peut pas calculer sur les numéros de classe, et la variable est donc traitée comme un facteur ordonné.
 
-# . modalité réellement présentes
-summary(recens)
+Ces trois variables sont donc converties en facteurs dans R.
 
-# . Vérification des doublons
+## Contrôle de la qualité des données
+
+*Méthode* : `str()`, `summary()`, `table()`, `is.na()` et `duplicated()`, puis règles de contrôle comptées avec `sum()` et `quantile()`.
+
+```{r controle}
+# Partie 1 - Q3 : types R, modalités, valeurs manquantes, doublons, tableau de contrôle
 nb_doublons <- sum(duplicated(recens))
-cat("Nombre de doublons :", nb_doublons, "\n")
-
-# . Vérification des valeurs manquantes globales
 total_na <- sum(is.na(recens))
-cat("Nombre total de valeurs manquantes (NA) :", total_na, "\n")
 
-# . répartition des modalités de REV_FOYER
-
-table(recens$REV_FOYER)   
-
-# . Construction du tableau synthétique de contrôle
 controle <- data.frame(
   Variable = names(recens),
   Type_R = sapply(recens, class),
-  Type_Statistique = c(
-    "Quantitative continue",
-    "Qualitative nominale",
-    "Qualitative nominale",
-    "Qualitative nominale",
-    "Quantitative continue",
-    "Qualitative nominale",
-    "Qualitative nominale (codée)",
-    "Qualitative ordinale (codée)",
-    "Quantitative discrète",
-    "Quantitative discrète",
-    "Qualitative ordinale (tranches)"
+  Type_statistique = c(
+    "Quant. continue", "Qual. nominale", "Qual. nominale", "Qual. nominale",
+    "Quant. continue", "Qual. nominale", "Qual. nominale (codée)",
+    "Qual. ordinale (codée)", "Quant. discrète", "Quant. discrète",
+    "Quant. continue (en classes)"
   ),
-  Nb_Valeurs_Uniques = sapply(recens, function(x) length(unique(x))),
+  Nb_valeurs = sapply(recens, function(x) length(unique(x))),
   Nb_NA = colSums(is.na(recens)),
-  Modalites_ou_Etendue = sapply(recens, function(x) {
-    if (is.character(x) || length(unique(x)) <= 20) {
+  Modalites_ou_etendue = sapply(recens, function(x) {
+    if (is.character(x)) {
       paste(sort(unique(x)), collapse = ", ")
     } else {
-      paste0(min(x), " à ", max(x))
+      v <- if (is.factor(x)) sort(as.numeric(levels(x))) else sort(unique(x))
+      if (length(v) <= 8) paste(v, collapse = ", ")
+      else paste0(min(v), " à ", max(v), " (", length(v), " valeurs)")
     }
   }),
   stringsAsFactors = FALSE
 )
-controle
+rownames(controle) <- NULL
+kable(controle, caption = "\\label{tab:controle}Tableau synthétique de contrôle des variables (n = 599)")
 ```
 
-Le dictionnaire initial présente une discontinuité apparente entre les classes 5 (12 500–14 500 $) et 6 (15 000–20 000 $). Le fichier ne contient que le code de classe, pas le revenu : on ne peut ni vérifier ni corriger cette discontinuité. Les codes sont donc conservés tels quels.
+Les sorties brutes de `str()` et `summary()` sont en annexe A. Le fichier ne contient **aucune valeur manquante** (`r total_na` NA) et **aucun doublon** (`r nb_doublons` ligne dupliquée). Deux points de codage sont à signaler :
 
-## 4. Rechercher des valeurs impossibles ou suspectes (âge, salaire, nombre d’enfants, taille du foyer). Définir et justifier les règles de contrôle sans supprimer automatiquement les observations.
+- **REGION** : le fichier code la région Midwest `NW`, alors que le dictionnaire indique `MW`. Le code du fichier est conservé.
+- **REV_FOYER** : le dictionnaire présente une discontinuité entre les classes 5 (12 500 à 14 500 \$) et 6 (15 000 à 20 000 \$). Le fichier ne contient que le code de classe, pas le revenu : cette incohérence ne peut être ni vérifiée ni corrigée, et les codes sont conservés tels quels.
 
-```{r}
+```{r valeurs-suspectes}
+# Partie 1 - Q4 : valeurs impossibles ou suspectes (aucune suppression)
 q1 <- quantile(recens$SAL_HOR, 0.25)
 q3 <- quantile(recens$SAL_HOR, 0.75)
 seuil_haut <- q3 + 1.5 * (q3 - q1)
@@ -119,7 +133,7 @@ seuil_haut <- q3 + 1.5 * (q3 - q1)
 controle_valeurs <- data.frame(
   Regle = c(
     "AGE < 16 ou > 100", "AGE >= 75",
-    "SAL_HOR <= 0", "SAL_HOR < 7.25", "SAL_HOR > Q3 + 1.5 IQR",
+    "SAL_HOR <= 0", "SAL_HOR < 7,25", "SAL_HOR > Q3 + 1,5 IQR",
     "NB_ENF < 0", "NB_ENF >= NB_PERS",
     "NB_PERS < 1", "NB_PERS > 10"
   ),
@@ -139,61 +153,618 @@ controle_valeurs <- data.frame(
     sum(recens$NB_PERS > 10)
   )
 )
-controle_valeurs
+kable(controle_valeurs, caption = "\\label{tab:valeurs-suspectes}Règles de contrôle des valeurs impossibles ou suspectes (n = 599)")
 
-
-# Toutes les observations suspectes, sans rien supprimer
 suspects <- recens[recens$AGE >= 75 |
   recens$SAL_HOR < 7.25 |
   recens$SAL_HOR > seuil_haut |
   recens$NB_PERS > 10, ]
-nrow(suspects) # nombre d'individus concernés (un individu peut cocher plusieurs règles)
-suspects
 ```
 
-Les règles de contrôle distinguent deux cas :
+Les règles distinguent deux cas (Tableau \ref{tab:valeurs-suspectes}) :
 
-- **Valeurs impossibles** (âge hors de 16-100 ans, salaire ≤ 0, NB_ENF < 0, NB_PERS < 1) : aucune n'est observée.
-- **Valeurs suspectes** (à vérifier, pas forcément fausses) :
-  - AGE ≥ 75 ans : 3 personnes ;
-  - SAL_HOR < 7,25 $ (salaire minimum fédéral américain en vigueur en 2012, U.S. Department of Labor) : 17 salaires. Un salaire plus bas peut pourtant être légal ou correct ;
-    - SAL_HOR > Q3 + 1,5 × IQR = 39,25 $ (règle usuelle) : 27 salaires (4,5 %) ;
-  - NB_PERS > 10 : 1 foyer (13 personnes) ;
-  - NB_ENF ≥ NB_PERS : aucun cas.
+- **Valeurs impossibles** (âge hors de 16 à 100 ans, salaire nul ou négatif, NB_ENF < 0, NB_PERS < 1) : aucune n'est observée.
+- **Valeurs suspectes**, à vérifier mais pas forcément fausses : 3 personnes de 75 ans ou plus ; 17 salaires inférieurs à 7,25 \$, le salaire minimum fédéral américain en vigueur en 2012 (un salaire plus bas peut pourtant être légal, par exemple avec pourboires) ; 27 salaires (4,5 %) au-delà de $Q_3 + 1{,}5 \times IQR$ = 39,25 \$ ; un foyer de 13 personnes. Aucun cas où NB_ENF $\geq$ NB_PERS.
 
-Aucune observation n'est supprimée : une valeur rare n'est pas forcément une erreur, et on mesure l'effet de ces valeurs à la question suivante.
+Au total, `r nrow(suspects)` individus relèvent d'au moins une règle (liste en annexe A). **Aucune observation n'est supprimée** : une valeur rare n'est pas forcément une erreur.
 
-## 5. Préciser la population effectivement analysée pour SAL_HOR et le traitement des valeurs manquantes ou nulles. Discuter l’impact possible de ces choix sur les résultats.
+## Population analysée et sensibilité aux valeurs extrêmes
 
-Un salaire très élevé ou inférieur au minimum fédéral n'est pas nécessairement une erreur. Pour mesurer l'effet de ce choix, les indicateurs sont recalculés en les retirant
+*Méthode* : `mean()`, `median()` et `sd()` recalculés sur des sous-ensembles du salaire, sans modifier les données.
 
-```{r}
-# Population analysée pour SAL_HOR
-sum(is.na(recens$SAL_HOR)) # valeurs manquantes
-sum(recens$SAL_HOR <= 0) # valeurs nulles ou négatives
-sum(!is.na(recens$SAL_HOR) & recens$SAL_HOR > 0) # effectif analysé
-
-# Sensibilité aux observations atypiques
+```{r sensibilite}
+# Partie 1 - Q5 : population analysée et sensibilité aux valeurs extrêmes
 resume <- function(x) c(n = length(x), moyenne = mean(x), mediane = median(x), ecart_type = sd(x))
 
 sensibilite <- rbind(
-  "Tous"                    = resume(recens$SAL_HOR),
-  "Sans extrêmes hauts"     = resume(recens$SAL_HOR[recens$SAL_HOR <= seuil_haut]),
-  "Sans salaires < 7,25"    = resume(recens$SAL_HOR[recens$SAL_HOR >= 7.25]),
-  "Sans les deux"           = resume(recens$SAL_HOR[recens$SAL_HOR >= 7.25 & recens$SAL_HOR <= seuil_haut])
+  "Tous les salaires"         = resume(recens$SAL_HOR),
+  "Sans les extrêmes hauts"   = resume(recens$SAL_HOR[recens$SAL_HOR <= seuil_haut]),
+  "Sans les salaires < 7,25"  = resume(recens$SAL_HOR[recens$SAL_HOR >= 7.25]),
+  "Sans les deux"             = resume(recens$SAL_HOR[recens$SAL_HOR >= 7.25 & recens$SAL_HOR <= seuil_haut])
 )
-round(sensibilite, 2)
+kable(round(sensibilite, 2),
+      caption = "\\label{tab:sensibilite}Sensibilité des indicateurs du salaire horaire (\\$/h) aux valeurs extrêmes")
 ```
-Les 599 salaires sont valides (aucun manquant, aucun nul ou négatif) : toute la population est analysée. Un salaire supérieur à 39,25 $ ou inférieur à 7,25 $ n'est pas forcément une erreur, ces valeurs sont donc conservées. Pour mesurer l'effet de ce choix, les indicateurs sont recalculés en excluant ces valeurs du calcul (elles restent dans le jeu de données).
 
-La médiane change peu (de 14,5 à 15,0 $/h selon les cas). La moyenne baisse d'environ 1,7 $ sans les 27 hauts salaires (16,18 $ contre 17,90 $) et monte de 0,4 $ sans les 17 bas salaires (18,29 $). L'écart-type diminue nettement sans les hauts salaires (de 11,28 à 7,51 $/h), mais reste presque inchangé sans les bas salaires (11,20 $/h). Les hauts salaires augmentent donc la moyenne et la dispersion sans modifier beaucoup le niveau typique : la médiane sera préférée pour résumer cette variable.
+Les 599 salaires sont valides (aucun manquant, aucun nul ou négatif) : toute la population est analysée pour SAL_HOR. Les salaires supérieurs à 39,25 \$ ou inférieurs à 7,25 \$ sont conservés. Pour mesurer l'effet de ce choix, les indicateurs sont recalculés en excluant ces valeurs du calcul, sans les retirer du jeu de données (Tableau \ref{tab:sensibilite}).
 
-# 2 — Décrire la population
+La médiane change peu (de 14,5 à 15,0 \$/h selon les cas). La moyenne baisse d'environ 1,7 \$ sans les 27 hauts salaires (16,18 \$ contre 17,90 \$) et monte de 0,4 \$ sans les 17 bas salaires (18,29 \$). L'écart-type diminue nettement sans les hauts salaires (de 11,28 à 7,51 \$/h), mais reste presque inchangé sans les bas salaires (11,20 \$/h). Les hauts salaires augmentent donc la moyenne et la dispersion sans modifier beaucoup le niveau typique : la **médiane** sera préférée pour résumer cette variable.
 
-## 6. Construire un tableau d’effectifs et de fréquences pour SEXE, REGION, STAT_MARI, SYNDICAT et CATEGORIE. Donner les dénominateurs utilisés.
+## Regroupement des niveaux d'études
 
-```{r}
-# Fonction qui fait le tableau d'une variable : effectifs + fréquences
+*Méthode* : `table()` et `prop.table()` sur les codes d'origine, puis regroupement en classes avec `cut()`.
+
+```{r etudes-regroupement}
+# Partie 1 - Q8 : niveaux d'études, regroupement argumenté
+eff_etud <- table(recens$NIV_ETUDES)
+niv_num <- as.numeric(as.character(recens$NIV_ETUDES))
+
+recens$ETUDES_GRP <- cut(
+  niv_num,
+  breaks = c(31, 39, 42, 43, 44, 45, 46),
+  labels = c(
+    "32-39 : Primaire/Secondaire",
+    "40-42 : Postsecondaire sans bachelor",
+    "43 : Bachelor",
+    "44 : Master",
+    "45 : Diplôme d'école spécifique",
+    "46 : Doctorat"
+  )
+)
+
+eff_grp <- table(recens$ETUDES_GRP)
+tab_etud_grp <- data.frame(
+  Niveau = names(eff_grp),
+  Effectif = as.vector(eff_grp),
+  Frequence_pct = round(100 * as.vector(prop.table(eff_grp)), 1)
+)
+tab_etud_grp <- rbind(tab_etud_grp, data.frame(Niveau = "Total", Effectif = sum(eff_grp), Frequence_pct = 100))
+kable(tab_etud_grp, caption = "\\label{tab:etudes-regroupement}Répartition des niveaux d'études regroupés (n = 599 ; fréquences en % de 599)")
+```
+
+Avec les codes d'origine (annexe B), la distribution est très inégale : les codes 32 à 38 comptent chacun entre 5 et 9 personnes (moins de 1,5 % de l'échantillon), alors que le code 39 en regroupe 187 (31,2 %). Cette dispersion rend le diagramme peu lisible et les comparaisons fragiles. Les codes sont donc regroupés en six classes, selon les paliers de l'énoncé (Tableau \ref{tab:etudes-regroupement}) : les codes 32 à 39 (même palier, primaire/secondaire) et 40 à 42 (études supérieures sans bachelor) sont regroupés ; le bachelor (43, 114 personnes), le master (44), l'école spécifique (45) et le doctorat (46) restent séparés car ce sont des niveaux distincts.
+
+Ce regroupement a une limite : les classes 45 et 46 ne comptent que 4 et 5 personnes, et les indicateurs calculés sur ces groupes sont peu fiables. De plus, le code 45 n'est pas nécessairement « supérieur » au master : l'ordre des classes est à manier avec précaution. Aucune observation n'est perdue (total de 599).
+
+## Méthodes statistiques
+
+Les groupes sont comparés par des **pourcentages conditionnels** (dénominateur précisé) et les valeurs atypiques repérées par la règle de $1{,}5 \times IQR$.
+
+**Variance descriptive et variance corrigée.** La variance descriptive divise la somme des carrés des écarts à la moyenne par $n$ et décrit exactement les $n$ observations. La variance corrigée divise par $n-1$ et estime la variance de la population : la moyenne étant elle-même estimée sur les données, la division par $n$ sous-estime légèrement cette variance. `var()` et `sd()` utilisent $n-1$, où $n$ est le nombre d'observations valides ; elles exigent $n \geq 2$ et renvoient `NA` pour une seule observation.
+
+```{r variance}
+# Partie 1 - Q17 : variance descriptive (n) et variance corrigée (n - 1)
+sal <- recens$SAL_HOR
+n_sal <- length(sal)
+var_corrigee    <- var(sal)
+var_descriptive <- sum((sal - mean(sal))^2) / n_sal
+```
+
+Pour le salaire horaire, on obtient `r round(var_corrigee, 2)` contre `r round(var_descriptive, 2)` (\$/h)$^2$ : avec $n = 599$, l'écart est négligeable. Les écarts-types du rapport sont corrigés.
+
+**Outils.** Les analyses sont réalisées sous R (packages `MASS` pour les données Boston et `knitr` pour les tableaux). Le rapport est produit avec R Markdown : le fichier .Rmd contient le texte et tout le code, dont l'exécution régénère chaque tableau et figure ; le code est masqué dans le corps du rapport (option `echo = FALSE`) et reproduit en annexe E. Les fonctions utilisées sont précisées au début de chaque section.
+
+## Les données Boston
+
+```{r boston-import}
+# Partie 2 : chargement des données Boston (X = lstat, Y = medv)
+data(Boston)
+x <- Boston$lstat   # X : % de population de statut socio-économique bas
+y <- Boston$medv    # Y : valeur médiane des logements occupés (milliers de $)
+n <- length(x)
+```
+
+Le jeu `Boston` comprend `r n` secteurs de la région de Boston, décrits à partir du recensement américain de 1970. On étudie $X$ = `lstat`, le pourcentage de population associé à un faible statut socio-économique selon la définition de ce jeu, et $Y$ = `medv`, la valeur médiane des logements occupés par leur propriétaire, en milliers de dollars. Ces données sont anciennes, limitées à une agglomération, et la variable `lstat` repose sur une définition historique : les résultats sont descriptifs et ne permettent aucune conclusion causale.
+
+# Résultats : profil de la population
+
+## Composition de l'échantillon
+
+*Méthode* : `table()` et `prop.table()` (tableau des effectifs et fréquences, graphiques et choix des représentations en annexe B).
+
+L'échantillon compte `r round(100 * mean(recens$SEXE == "F"), 1)` % de femmes et `r round(100 * mean(recens$SYNDICAT == "oui"), 1)` % de syndiqués. Le Sud est la région la plus représentée (`r round(100 * mean(recens$REGION == "S"), 1)` %), et trois catégories professionnelles, 2, 3 et 5, regroupent `r round(100 * mean(recens$CATEGORIE %in% c(2, 3, 5)), 1)` % des salariés. Aucune de ces variables n'ayant de valeur manquante, toutes les fréquences ont pour dénominateur 599.
+
+## Structure des catégories 1, 2 et 5 selon le sexe et le niveau d'études
+
+*Méthode* : sous-population extraite avec `subset()` ; tableaux croisés avec `table()` et pourcentages en ligne avec `prop.table(..., margin = 1)` ; `barplot()`.
+
+```{r cat-sexe-etudes}
+# Partie 1 - Q9 et Q10 : catégories 1, 2 et 5 selon le sexe et le niveau d'études
+sous <- subset(recens, CATEGORIE %in% c(1, 2, 5))
+sous$CATEGORIE <- droplevels(sous$CATEGORIE)
+t_sexe <- table(sous$CATEGORIE, sous$SEXE)
+t_etud <- table(sous$CATEGORIE, sous$ETUDES_GRP)
+colnames(t_etud) <- c("32-39", "40-42", "43", "44", "45", "46")
+
+tab_struct <- cbind(
+  Effectif = as.vector(table(sous$CATEGORIE)),
+  round(100 * prop.table(t_sexe, margin = 1), 1),
+  round(100 * prop.table(t_etud, margin = 1), 1)
+)
+rownames(tab_struct) <- c("1 : Gestion, commerce, finance", "2 : Profession libérale", "5 : Bureau, administration")
+kable(tab_struct,
+      caption = "\\label{tab:cat-sexe-etudes}Sexe et niveau d'études selon la catégorie (% en ligne ; dénominateur : effectif de la catégorie ; n = 273)")
+```
+
+```{r cat-graph, fig.height=3.4, fig.cap="Part des femmes et profil d'études selon la catégorie (% calculés dans chaque catégorie, n = 273)"}
+# Partie 1 - Q9 : graphique des pourcentages conditionnels
+part_F <- 100 * mean(recens$SEXE == "F")
+par(mfrow = c(1, 2), mar = c(4, 4, 3, 1))
+barplot(t(prop.table(t_sexe, margin = 1)) * 100, beside = TRUE,
+        col = c("lightpink", "lightblue"), ylim = c(0, 100),
+        ylab = "% dans la catégorie", xlab = "Catégorie", main = "Sexe")
+abline(h = part_F, lty = 2)
+legend("topleft", legend = c("F", "M"), fill = c("lightpink", "lightblue"), cex = 0.8, bty = "n")
+par(mar = c(4, 4, 3, 5), xpd = TRUE)
+barplot(t(prop.table(t_etud, margin = 1)) * 100, ylab = "% dans la catégorie",
+        xlab = "Catégorie", main = "Niveau d'études", col = gray.colors(6),
+        legend.text = colnames(t_etud),
+        args.legend = list(x = "right", inset = -0.35, cex = 0.7, title = "Études", bty = "n"))
+par(mfrow = c(1, 1), mar = c(5, 4, 4, 2) + 0.1, xpd = FALSE)
+```
+
+Le Tableau \ref{tab:cat-sexe-etudes} et la Figure \ref{fig:cat-graph} font ressortir deux différences marquantes (le pointillé de la Figure \ref{fig:cat-graph} indique la part des femmes dans l'ensemble de l'échantillon, 49,6 %) :
+
+- **Composition par sexe** : les emplois de bureau sont très féminisés (76,6 % de femmes), la gestion et la finance sont paritaires (50,0 %), les professions libérales sont entre les deux (61,7 %).
+- **Niveau d'études** : en regroupant les codes 43 et plus (« bachelor ou plus »), 54,9 % des professions libérales sont diplômées, contre 43,5 % en gestion et finance et 25,5 % dans les emplois de bureau.
+
+**Pourquoi les effectifs bruts peuvent tromper.** Les professions libérales comptent plus de femmes que les emplois de bureau (82 contre 72), alors que leur proportion est plus faible, simplement parce que le groupe est plus grand (133 personnes contre 94). De même, la gestion et la finance et les emplois de bureau ont des nombres de diplômés proches (20 et 24), qui représentent pourtant 43,5 % et 25,5 % de groupes de tailles très différentes (46 et 94 personnes). Seuls les pourcentages conditionnels, rapportés à l'effectif de chaque catégorie, permettent de comparer la structure des groupes (effectifs bruts en annexe B).
+
+# Résultats : distribution des salaires horaires
+
+## Indicateurs de synthèse
+
+*Méthode* : `mean()`, `median()`, `sd()`, `quantile()`, `min()` et `max()`, appliqués à chaque variable avec `sapply()`.
+
+```{r indicateurs}
+# Partie 1 - Q11 et Q14 : indicateurs de AGE, SAL_HOR, NB_PERS, NB_ENF ; moyenne et médiane
+calculer_indicateurs <- function(x) {
+  c(
+    "n"       = sum(!is.na(x)),
+    "Min"     = min(x, na.rm = TRUE),
+    "Q1"      = as.numeric(quantile(x, probs = 0.25, na.rm = TRUE)),
+    "Médiane" = median(x, na.rm = TRUE),
+    "Moyenne" = mean(x, na.rm = TRUE),
+    "Q3"      = as.numeric(quantile(x, probs = 0.75, na.rm = TRUE)),
+    "Max"     = max(x, na.rm = TRUE),
+    "Éc.-type" = sd(x, na.rm = TRUE)
+  )
+}
+
+colonne_indicateurs <- c("AGE", "SAL_HOR", "NB_PERS", "NB_ENF")
+indicateurs <- t(sapply(recens[colonne_indicateurs], calculer_indicateurs))
+rownames(indicateurs) <- c("AGE (ans)", "SAL_HOR ($/h)", "NB_PERS", "NB_ENF")
+kable(indicateurs, digits = 2,
+      caption = "\\label{tab:indicateurs}Indicateurs pour AGE, SAL_HOR, NB_PERS et NB_ENF (n = 599 ; écart-type corrigé)")
+
+moy <- mean(recens$SAL_HOR)
+med <- median(recens$SAL_HOR)
+pct_sous_moy <- 100 * mean(recens$SAL_HOR < moy)
+```
+
+L'effectif valide (599 partout) vérifie les observations utilisables ; moyenne et écart-type décrivent centre et dispersion ; médiane et quartiles en donnent des mesures robustes ; minimum et maximum donnent l'étendue. Comparés, ils indiquent si la moyenne résume bien chaque variable (Tableau \ref{tab:indicateurs}) :
+
+- **AGE** : moyenne (41,85 ans) et médiane (42 ans) proches, distribution plutôt symétrique ; la moyenne et l'écart-type (14,12 ans) la décrivent correctement.
+- **SAL_HOR** : la moyenne dépasse nettement la médiane, et le maximum (99 \$) est très éloigné du troisième quartile (22,0 \$) : la distribution est asymétrique à droite (voir ci-dessous).
+- **NB_PERS** : variable discrète centrée autour de 3 (moyenne 3,11, médiane 3) ; le maximum de 13 est un cas isolé, déjà signalé.
+- **NB_ENF** : concentrée sur 0 (médiane et $Q_1$ nuls : au moins la moitié des foyers sans enfant) ; la moyenne (0,53) y est peu parlante, les quartiles la décrivent mieux.
+
+**Moyenne ou médiane pour le salaire ?** Le salaire horaire moyen (17,90 \$) dépasse le salaire médian (15,0 \$) d'environ `r round(100 * (moy - med) / med)` %. Un petit nombre de salaires élevés tire la moyenne vers le haut : `r round(pct_sous_moy, 1)` % des personnes gagnent moins que la moyenne, qui ne décrit donc pas la situation de la majorité. Le Tableau \ref{tab:sensibilite} a montré que retirer les 27 salaires atypiques fait baisser la moyenne d'environ 10 %, alors que la médiane ne passe que de 15,0 à 14,5 \$. La médiane, plus robuste, résume mieux le salaire habituel ; la moyenne, utile pour une masse salariale, doit l'accompagner.
+
+## Forme de la distribution
+
+*Méthode* : `hist()` en densité (`freq = FALSE`) avec deux découpages (`breaks`), `boxplot()`, `IQR()` et `quantile()` pour les barrières.
+
+```{r hist-boxplot, fig.height=3, out.width="100%", fig.cap="Histogrammes du salaire horaire avec des classes de 2 \\$ et de 10 \\$ (en densité) et boîte à moustaches (n = 599)"}
+# Partie 1 - Q12, Q13 et Q15 : histogrammes (deux découpages), boîte à moustaches, IQR
+par(mfrow = c(1, 3))
+hist(recens$SAL_HOR, breaks = seq(0, 100, by = 2), freq = FALSE,
+     main = "Classes de 2 $", xlab = "Salaire horaire ($)", ylab = "Densité",
+     col = "lightblue", border = "white", ylim = c(0, 0.085))
+hist(recens$SAL_HOR, breaks = seq(0, 100, by = 10), freq = FALSE,
+     main = "Classes de 10 $", xlab = "Salaire horaire ($)", ylab = "Densité",
+     col = "lightblue", border = "white", ylim = c(0, 0.085))
+boxplot(recens$SAL_HOR, main = "Boîte à moustaches", ylab = "Salaire horaire ($)",
+        col = "lightgreen")
+par(mfrow = c(1, 1))
+
+iqr <- IQR(recens$SAL_HOR)
+barriere_basse <- q1 - 1.5 * iqr
+barriere_haute <- q3 + 1.5 * iqr
+atyp <- recens$SAL_HOR[recens$SAL_HOR < barriere_basse | recens$SAL_HOR > barriere_haute]
+
+h2 <- hist(recens$SAL_HOR, breaks = seq(0, 100, by = 2), plot = FALSE)
+h10 <- hist(recens$SAL_HOR, breaks = seq(0, 100, by = 10), plot = FALSE)
+classe_max2 <- which.max(h2$counts)
+```
+
+Les histogrammes (Figure \ref{fig:hist-boxplot}) montrent une distribution **fortement asymétrique à droite** : la majorité des salaires se situe entre 5 et 30 \$, avec une longue queue jusqu'à 99 \$. La boîte à moustaches confirme l'asymétrie : la médiane (15 \$) est plus proche du premier quartile (10,5 \$) que du troisième (22 \$), et la moustache supérieure est bien plus longue que l'inférieure.
+
+**Dispersion et valeurs atypiques.** La moitié centrale des salaires est comprise entre 10,5 et 22 \$ (écart interquartile de `r iqr` \$). La règle de $1{,}5 \times IQR$ signale `r length(atyp)` salaires au-delà de `r barriere_haute` \$ (jusqu'à `r max(atyp)` \$), plausibles pour certaines professions et donc conservés. Le choix des classes modifie la lecture de l'histogramme : les classes de 2 \$ font apparaître des pics liés aux salaires ronds, que les classes de 10 \$ masquent. La fonction de répartition empirique confirme l'asymétrie : environ 71 % des salariés gagnent au plus 20 \$/h (détails en annexe B).
+
+# Résultats : comparaisons de salaires
+
+## Selon la catégorie professionnelle
+
+*Méthode* : salaires séparés par groupe avec `split()`, indicateurs calculés avec `sapply()`, comparaison graphique avec `boxplot(SAL_HOR ~ CATEGORIE)`.
+
+```{r sal-categorie, fig.height=3.2, fig.cap="Salaire horaire selon la catégorie professionnelle (n = 273)"}
+# Partie 1 - Q18 : graphique comparatif des catégories 1, 2 et 5
+par(mar = c(4, 6, 1, 1))
+boxplot(SAL_HOR ~ CATEGORIE, data = sous, horizontal = TRUE, las = 1,
+        names = c("1 Gestion", "2 Libérale", "5 Bureau"),
+        xlab = "Salaire horaire ($)", ylab = "", col = "lightblue")
+```
+
+```{r sal-categorie-tab}
+# Partie 1 - Q18 : tableau commun des catégories 1, 2 et 5
+stats_cat <- t(sapply(split(sous$SAL_HOR, sous$CATEGORIE), calculer_indicateurs))
+stats_cat <- cbind(stats_cat, IQR = sapply(split(sous$SAL_HOR, sous$CATEGORIE), IQR))
+rownames(stats_cat) <- c("1 : Gestion, finance", "2 : Prof. libérale", "5 : Bureau")
+kable(stats_cat, digits = 2, caption = "\\label{tab:sal-categorie-tab}Salaire horaire (\\$/h) selon la catégorie professionnelle (n = 273)")
+```
+
+- **Centre** : les catégories 1 et 2 ont la même médiane (20 \$/h) et des moyennes proches (25,22 et 23,93 \$). Les employés de bureau (catégorie 5) gagnent nettement moins : médiane de 14 \$, moyenne de 15,16 \$, soit environ 6 \$ de moins.
+- **Moyenne et médiane** : en catégorie 1, la moyenne est bien au-dessus de la médiane, tirée par quelques salaires très élevés (jusqu'à 99 \$). En catégorie 5, les deux sont proches : les salaires y sont répartis plus régulièrement.
+- **Dispersion** : en catégorie 5, les salaires sont resserrés (écart-type de 4,40 \$, écart interquartile de 6 \$). En catégories 1 et 2, ils sont beaucoup plus variés (écarts-types de 16,41 et 13,73 \$, écarts interquartiles de 15,75 et 15 \$), soit plus de deux fois l'écart de la catégorie 5.
+- **Valeurs atypiques** : elles apparaissent dans les catégories les mieux payées et sont absentes en catégorie 5 (Figure \ref{fig:sal-categorie}).
+
+## Selon le sexe, globalement et par catégorie
+
+*Méthode* : `split()` et `sapply()` sur le sexe, puis sur le croisement sexe × catégorie.
+
+```{r sal-sexe-tab}
+# Partie 1 - Q19 : salaire selon le sexe, globalement puis par catégorie
+sexe_stats <- t(sapply(split(recens$SAL_HOR, recens$SEXE), calculer_indicateurs))
+rownames(sexe_stats) <- c("Ensemble : F", "Ensemble : M")
+sexe_cat_stats <- t(sapply(split(sous$SAL_HOR, list(sous$SEXE, sous$CATEGORIE)), calculer_indicateurs))
+rownames(sexe_cat_stats) <- paste0("Cat. ", rep(c(1, 2, 5), each = 2), " : ", c("F", "M"))
+cols_ess <- c("n", "Médiane", "Moyenne", "Éc.-type")
+sexe_complet <- rbind(sexe_stats, sexe_cat_stats)
+kable(sexe_complet[, cols_ess], digits = 2,
+      caption = "\\label{tab:sal-sexe-tab}Salaire horaire (\\$/h) selon le sexe, sur l'ensemble (n = 599) et dans les catégories 1, 2 et 5 (n = 273)")
+```
+
+
+Globalement, les hommes ont un salaire horaire plus élevé que les femmes (moyenne de 19,17 \$ contre 16,60 \$, médiane de 15,70 \$ contre 14,0 \$). Cette différence se retrouve dans les catégories 1 et 2, où l'écart de médiane est de 2,0 et 2,6 \$ en faveur des hommes, et où il est plus marqué en moyenne dans la catégorie 2 (27,70 \$ contre 21,59 \$). En revanche, parmi les employés de bureau (catégorie 5), l'écart disparaît : la médiane est légèrement plus élevée chez les femmes (14,13 \$ contre 13,25 \$). **Les conclusions ne sont donc pas identiques** selon que l'on compare globalement ou à l'intérieur des catégories. Ces constats restent descriptifs, et les effectifs sont faibles dans certains groupes (par exemple 22 hommes en catégorie 5 ; boîtes à moustaches en annexe B).
+
+## Selon le niveau d'études
+
+*Méthode* : `split()` et `sapply()` sur les niveaux regroupés ; `boxplot()` par niveau.
+
+```{r sal-etudes-tab}
+# Partie 1 - Q20 : salaire selon le niveau d'études
+stats_etudes <- t(sapply(split(recens$SAL_HOR, recens$ETUDES_GRP), calculer_indicateurs))
+rownames(stats_etudes) <- c("32-39", "40-42", "43 Bachelor", "44 Master", "45 École spéc.", "46 Doctorat")
+kable(stats_etudes[, cols_ess], digits = 2, caption = "\\label{tab:sal-etudes-tab}Salaire horaire (\\$/h) selon le niveau d'études regroupé (n = 599)")
+```
+
+```{r sal-etudes, fig.height=3.2, fig.cap="Salaire horaire selon le niveau d'études regroupé (n = 599)"}
+# Partie 1 - Q20 : boîtes à moustaches par niveau d'études
+boxplot(SAL_HOR ~ ETUDES_GRP, data = recens, names = rownames(stats_etudes),
+        xlab = "Niveau d'études", ylab = "Salaire horaire ($)", col = "lightblue", cex.axis = 0.8)
+```
+
+Le salaire horaire tend à augmenter avec le niveau d'études (Tableau \ref{tab:sal-etudes-tab}, Figure \ref{fig:sal-etudes}) : la médiane passe de 12,5 \$ (niveaux 32-39) à 14,5 \$ (40-42), 18,25 \$ (bachelor) et 19,8 \$ (master). La dispersion augmente aussi (écart-type de 7,27 \$ à 18,91 \$). Les niveaux 45 et 46, avec 4 et 5 personnes, ne sont pas interprétables.
+
+**Ce résultat ne permet pas de conclure à un effet causal du diplôme.** Les plus diplômés exercent plus souvent les métiers les mieux payés (54,9 % de diplômés du bachelor ou plus parmi les professions libérales, contre 25,5 % parmi les employés de bureau) ; l'âge, l'expérience et des facteurs non observés (compétences, secteur, milieu familial) peuvent agir à la fois sur les études et le salaire ; enfin, les données sont observationnelles : on compare des personnes différentes, pas la même personne avec et sans diplôme.
+
+## Selon l'âge
+
+*Méthode* : nuage de points avec `plot()`, salaires moyens par classe d'âge avec `cut()` et `aggregate()`, corrélation avec `cor()` (figure et tableau en annexe B).
+
+Le lien entre âge et salaire est faible ($r$ = `r round(cor(recens$AGE, recens$SAL_HOR), 2)`) et non linéaire : le salaire moyen augmente jusqu'à la classe des 35-45 ans (de 11,84 à 19,45 \$), puis varie peu. Il reflète en partie le diplôme et la catégorie, et les données transversales comparent des générations différentes : il ne peut pas être interprété comme un effet de l'âge.
+
+## Selon l'appartenance syndicale
+
+*Méthode* : `table()` et `prop.table(..., margin = 1)` pour les taux ; `split()` et `sapply()` pour les salaires.
+
+```{r syndicat}
+# Partie 1 - Q22 : syndicalisation par catégorie et salaires
+tab_synd <- table(recens$CATEGORIE, recens$SYNDICAT)
+tab_synd_aff <- cbind(Effectif = rowSums(tab_synd), Syndiques = tab_synd[, "oui"],
+                      Taux_pct = round(100 * prop.table(tab_synd, margin = 1)[, "oui"], 1))
+tab_synd_aff <- rbind(tab_synd_aff, Total = c(sum(tab_synd), sum(tab_synd[, "oui"]),
+                                              round(100 * mean(recens$SYNDICAT == "oui"), 1)))
+tab_synd_aff <- t(tab_synd_aff)
+tab_synd_aff <- rbind(Effectif = format(tab_synd_aff[1, ], digits = 3),
+                      Syndiques = format(tab_synd_aff[2, ], digits = 3),
+                      "Taux (%)" = format(tab_synd_aff[3, ], nsmall = 1))
+kable(tab_synd_aff,
+      caption = "\\label{tab:syndicat-taux}Taux de syndicalisation par catégorie (% en ligne ; dénominateur : effectif de la catégorie ; n = 599)")
+
+sal_synd_global <- t(sapply(split(recens$SAL_HOR, recens$SYNDICAT), calculer_indicateurs))
+rownames(sal_synd_global) <- c("Ensemble : non", "Ensemble : oui")
+
+sous_synd <- subset(recens, CATEGORIE %in% c(2, 3, 5, 7))
+sous_synd$CATEGORIE <- droplevels(sous_synd$CATEGORIE)
+sal_synd_cat <- t(sapply(split(sous_synd$SAL_HOR, list(sous_synd$SYNDICAT, sous_synd$CATEGORIE)),
+                         calculer_indicateurs))
+rownames(sal_synd_cat) <- paste0("Cat. ", rep(c(2, 3, 5, 7), each = 2), " : ", c("non", "oui"))
+synd_complet <- rbind(sal_synd_global, sal_synd_cat)
+kable(synd_complet[, c(cols_ess, "Max")], digits = 2,
+      caption = "\\label{tab:syndicat-sal}Salaire horaire (\\$/h) selon l'appartenance syndicale, sur l'ensemble et dans les catégories 2, 3, 5 et 7")
+```
+
+- **Répartition** (Tableau \ref{tab:syndicat-taux}) : 103 personnes sur 599 sont syndiquées (17,2 %), avec de forts écarts selon la catégorie. Aucune personne n'est syndiquée en catégorie 6 (10 personnes seulement), et les taux sont faibles en catégories 1, 4 et 5 (10,9 %, 6,2 % et 10,6 %). Le taux le plus élevé est en catégorie 7 (33,3 %), suivie des catégories 8 (25,0 %) et 2 (24,8 %).
+- **Écart global** (Tableau \ref{tab:syndicat-sal}) : les syndiqués ont un salaire médian plus élevé que les non-syndiqués (20,00 \$ contre 14,00 \$ ; moyennes de 21,06 \$ contre 17,24 \$) et des salaires moins dispersés (écart-type de 8,42 \$ contre 11,69 \$).
+- **Par catégorie** : la comparaison n'est menée que dans les catégories comptant au moins 10 syndiqués (seuil arbitraire), soit les catégories 2, 3, 5 et 7. La médiane et la moyenne des syndiqués sont plus élevées en catégories 3, 5 et 7 (par exemple, médiane de 14,52 \$ contre 9,50 \$ en catégorie 3 et de 28,40 \$ contre 14,75 \$ en catégorie 7). Ce n'est pas le cas en catégorie 2 (professions libérales) : médiane de 17,00 \$ contre 20,00 \$, car les non-syndiqués y comptent de très hauts salaires (maximum de 75 \$ contre 41,20 \$). Les conclusions ne sont donc pas les mêmes globalement et à l'intérieur des catégories.
+- **Limites** : les effectifs de syndiqués sont faibles (33, 20, 10 et 12 dans les catégories 2, 3, 5 et 7), et les écarts peuvent refléter le poste, l'âge ou d'autres caractéristiques non observées.
+
+# Résultats : régression de la valeur des logements sur lstat
+
+## Relation observée et droite des moindres carrés
+
+*Méthode* : nuage avec `plot()` ; coefficients calculés avec les formules du cours ($\hat a = \mathrm{Cov}(X,Y)/\mathrm{Var}(X)$, $\hat b = \bar y - \hat a \bar x$, avec `mean()`), puis avec `lm()` et `coef()` ; droite tracée avec `abline()`.
+
+```{r droite-calculs}
+# Partie 2 - Q2 : droite des moindres carrés (formules du cours et lm())
+# (a) Formules du cours
+cov_xy <- mean((x - mean(x)) * (y - mean(y)))
+var_x  <- mean((x - mean(x))^2)
+a_chap <- cov_xy / var_x
+b_chap <- mean(y) - a_chap * mean(x)
+
+# (b) Avec lm()
+modele <- lm(medv ~ lstat, data = Boston)
+
+coef_comp <- rbind("Formules du cours" = c(b_chap, a_chap),
+                   "lm()" = coef(modele))
+colnames(coef_comp) <- c("Ordonnée à l'origine", "Pente")
+kable(coef_comp, digits = 4, caption = "\\label{tab:droite-calculs}Coefficients de la droite des moindres carrés de medv en lstat (n = 506)")
+```
+
+```{r nuage-droite, fig.height=3, fig.width=6, fig.cap="Valeur médiane des logements (medv) en fonction de lstat, droite des moindres carrés et point moyen (n = 506)"}
+# Partie 2 - Q1 et Q2 : nuage de points et droite
+plot(x, y, xlab = "lstat (%)", ylab = "medv (milliers de $)", pch = 19, col = "grey50", cex = 0.6)
+abline(modele, col = "red", lwd = 2)
+points(mean(x), mean(y), pch = 4, cex = 2, lwd = 3, col = "blue")
+```
+
+**Forme de la relation.** Le nuage (Figure \ref{fig:nuage-droite}) est décroissant : quand lstat augmente, medv diminue. La relation n'est pas linéaire : la baisse est forte pour les faibles valeurs de lstat, plus lente ensuite. Un alignement de `r sum(y == 50)` secteurs à medv = 50 apparaît en haut du graphique : cette valeur semble plafonnée (valeur censurée).
+
+**Droite des moindres carrés.** Les deux méthodes donnent la même droite (Tableau \ref{tab:droite-calculs}) : $\widehat{medv} = 34{,}55 - 0{,}950 \times lstat$. La droite passe bien par le point moyen $(\bar x, \bar y)$, marqué en bleu.
+
+- **Pente** : quand lstat augmente d'un point de pourcentage, medv diminue en moyenne d'environ 0,95 millier de dollars, soit 950 \$.
+- **Ordonnée à l'origine** : 34,55 est la valeur prédite pour un secteur où lstat vaudrait 0 %, soit environ 34 550 \$. Cette valeur n'est pas observée (lstat minimum : 1,73 %) et s'interprète avec prudence.
+
+## Intensité et significativité de la liaison
+
+*Méthode* : $r$ calculé avec `cov()` et `sd()` puis vérifié avec `cor()`, $R^2$ extrait de `summary()`, test avec `cor.test()`.
+
+```{r correlation}
+# Partie 2 - Q3 et Q4 : corrélation, R2, test de Pearson
+r <- cov(x, y) / (sd(x) * sd(y))
+R2 <- summary(modele)$r.squared
+test_cor <- cor.test(x, y, method = "pearson")
+```
+
+Le **coefficient de corrélation** $r \in [-1, 1]$ mesure le sens et l'intensité de la liaison linéaire ; le **coefficient de détermination** $R^2$ mesure la part de la variance de medv expliquée par la droite ($R^2 = r^2$ ici).
+
+On obtient $r$ = `r round(r, 3)` (identique à `cor(x, y)`) : la liaison est négative et assez forte. On obtient $R^2$ = `r round(R2, 3)` : la droite explique environ `r round(100 * R2)` % de la variance de medv, et le reste n'est pas expliqué par la relation linéaire avec lstat.
+
+**Test de corrélation de Pearson** (seuil de 5 %). On teste $H_0 : \rho = 0$ (pas de corrélation linéaire) contre $H_1 : \rho \neq 0$. La statistique vaut $t$ = `r round(test_cor$statistic, 2)` avec `r test_cor$parameter` degrés de liberté, et la p-valeur est inférieure à $2{,}2 \times 10^{-16}$, donc très inférieure à 0,05 : on rejette $H_0$. Il existe une corrélation linéaire significative et négative entre lstat et medv. Ce test montre une association statistique, pas un lien de causalité : d'autres caractéristiques des secteurs peuvent agir sur les deux variables.
+
+## Valeurs ajustées, résidus et prévision
+
+*Méthode* : `fitted()`, `residuals()`, `sd()` et `sigma()` ; graphiques avec `hist()`, `boxplot()`, `plot()` et `abline(h = ...)` ; prévision avec `predict()`.
+
+```{r ajustees}
+# Partie 2 - Q5 : valeurs ajustées
+ajustees <- fitted(modele)
+comparaison <- data.frame(lstat = x, medv_observee = y, medv_ajustee = round(ajustees, 2),
+                          residu = round(y - ajustees, 2))
+```
+
+Les **valeurs ajustées** (`fitted()`, extrait en annexe B) sont les valeurs de medv données par la droite pour chaque secteur, $\hat y_i = \hat a \, x_i + \hat b$ : la valeur médiane que le modèle associe au pourcentage lstat du secteur. Certaines sont proches des valeurs observées (29,60 contre 28,7 pour le 6^e^ secteur), d'autres en sont éloignées (29,49 contre 36,2 pour le 5^e^ secteur). Les deux séries ont la même moyenne (`r round(mean(y), 2)`) : la droite donne une tendance moyenne et ne reproduit pas chaque valeur.
+
+```{r residus, fig.height=3, fig.cap="Résidus du modèle linéaire : histogramme, boîte à moustaches et résidus en fonction de lstat, avec les bandes à plus ou moins deux écarts-types (n = 506)"}
+# Partie 2 - Q6 : résidus, écart-type, bandes à +/- 2 écarts-types
+res <- residuals(modele)
+sd_res <- sd(res)
+par(mfrow = c(1, 3))
+hist(res, main = "Histogramme", xlab = "Résidus (milliers de $)", col = "lightblue", border = "white")
+boxplot(res, main = "Boîte à moustaches", ylab = "Résidus (milliers de $)", col = "lightgreen")
+plot(x, res, pch = 19, col = "grey40", cex = 0.5, xlab = "lstat (%)",
+     ylab = "Résidus (milliers de $)", main = "Résidus selon lstat")
+abline(h = 0, col = "red")
+abline(h = c(-2, 2) * sd_res, col = "blue", lty = 2)
+par(mfrow = c(1, 1))
+residus_positifs <- sum(res > 2 * sd_res)
+residus_negatifs <- sum(res < -2 * sd_res)
+```
+
+**Écart-type des résidus et sigma(modele).** `sd(residuals(modele))` vaut `r round(sd_res, 2)` : c'est l'écart-type empirique des résidus, calculé avec $n-1$, qui décrit leur dispersion. `sigma(modele)` vaut `r round(sigma(modele), 2)` : c'est l'estimation usuelle de l'écart-type des erreurs du modèle, calculée avec $n-2$ car deux paramètres ont été estimés. Les deux valeurs sont très proches ici car $n = 506$ est grand.
+
+**Ce que révèlent les graphiques** (Figure \ref{fig:residus}) :
+
+- L'histogramme et la boîte à moustaches sont asymétriques : les résidus qui dépassent deux écarts-types sont presque tous positifs (`r residus_positifs` au-dessus de $+2 \times$ `r round(sd_res, 2)` contre `r residus_negatifs` en dessous de $-2 \times$ `r round(sd_res, 2)`). Ces secteurs sont mal expliqués par la droite, et leur valeur est presque toujours sous-estimée.
+- Les résidus ne sont pas répartis au hasard autour de 0 : ils sont surtout positifs pour les faibles et les fortes valeurs de lstat, et négatifs entre les deux.
+
+L'ajustement linéaire est donc imparfait : il reste dans les résidus une forme courbe que la droite ne capte pas.
+
+```{r prevision}
+# Partie 2 - Q7 : prévision avec predict()
+prev20 <- predict(modele, newdata = data.frame(lstat = 20))
+```
+
+**Prévision.** Pour lstat = 20 %, `predict()` donne $\hat y$ = `r round(prev20, 2)`, soit une valeur médiane d'environ `r format(round(1000 * prev20, -1), big.mark = " ")` \$ (même résultat avec $\hat a \times 20 + \hat b$). C'est une valeur moyenne pour un secteur à 20 % de faible statut, dont la valeur réelle peut s'écarter (écart-type des résidus de `r round(sd_res, 2)`). La valeur 20 est dans l'intervalle observé de lstat (`r min(x)` à `r max(x)`), ce qui donne un sens à la prévision.
+
+## Régressogramme
+
+*Méthode* : classes avec `cut()`, moyennes par classe avec `tapply()`, paliers tracés avec `segments()` et courbe des moyennes avec `lines()`.
+
+```{r regressogramme-tab}
+# Partie 2 - Q8 : régressogramme (classes et moyennes)
+classes <- cut(x, breaks = c(0, 5, 10, 15, 20, 25, Inf))
+moy_y <- tapply(y, classes, mean)
+moy_x <- tapply(x, classes, mean)
+droite <- predict(modele, newdata = data.frame(lstat = moy_x))
+kable(data.frame(Effectif = as.vector(table(classes)),
+                 Moy_lstat = round(moy_x, 2),
+                 Moy_medv = round(moy_y, 2),
+                 Droite = round(droite, 2)),
+      caption = "\\label{tab:regressogramme-tab}Régressogramme : moyenne de medv (milliers de \\$) par classe de lstat, comparée à la droite (n = 506)")
+```
+
+```{r regressogramme, fig.height=3.2, fig.width=6, fig.cap="Régressogramme (moyennes par classe de lstat), courbe des moyennes et droite de régression (n = 506)"}
+# Partie 2 - Q8 : graphique du régressogramme
+plot(x, y, pch = 19, col = "grey75", cex = 0.6, xlab = "lstat (%)", ylab = "medv (milliers de $)")
+bornes <- c(min(x), 5, 10, 15, 20, 25, max(x))
+segments(bornes[-7], moy_y, bornes[-1], moy_y, col = "blue", lwd = 3)
+lines(moy_x, moy_y, type = "b", pch = 19, col = "darkgreen", lwd = 2)
+abline(modele, col = "red", lwd = 2)
+legend("topright", legend = c("Moyennes par classe", "Courbe des moyennes", "Droite de régression"),
+       col = c("blue", "darkgreen", "red"), lwd = 2, cex = 0.8)
+```
+
+lstat est découpé avec `cut()` en six classes ($X \leq 5$, $5 < X \leq 10$, ..., $X > 25$), et la moyenne de medv est calculée dans chaque classe (Tableau \ref{tab:regressogramme-tab}). La fonction constante par morceaux (en bleu, Figure \ref{fig:regressogramme}) représente ces moyennes sur chaque intervalle.
+
+**Choix des abscisses.** Chaque moyenne de medv (courbe verte) est placée à la moyenne de lstat de la classe, proche du centre pour les classes intérieures. Les deux classes extrêmes n'étant pas bornées, cette moyenne (3,85 et 29,65) évite de fixer une borne arbitraire et place le point là où sont réellement les secteurs.
+
+**Comparaison avec la droite.** Les moyennes de medv diminuent de 37,79 à 11,81 quand lstat augmente, comme la droite. Au centre, la droite en est proche (22,69 contre 20,63 pour la classe ]10, 15]) ; aux extrémités, elle s'en écarte nettement et sous-estime la moyenne pour lstat $\leq$ 5 (30,90 contre 37,79) comme pour lstat > 25 (6,39 contre 11,81). Le régressogramme confirme donc une relation courbe, que la droite ne capte pas.
+
+## Modèles polynomiaux et choix du modèle
+
+*Méthode* : `lm(medv ~ poly(lstat, d))` pour $d$ = 2 à 4, $R^2$ extrait de `summary()`, courbes avec `lines()`, critère avec `AIC()`.
+
+```{r polynomes, fig.height=3.2, fig.width=6, fig.cap="Ajustements de medv par des polynômes de lstat de degrés 1 à 4 (n = 506)"}
+# Partie 2 - Q9 : modèles polynomiaux de degrés 2 à 4
+modele2 <- lm(medv ~ poly(lstat, 2), data = Boston)
+modele3 <- lm(medv ~ poly(lstat, 3), data = Boston)
+modele4 <- lm(medv ~ poly(lstat, 4), data = Boston)
+
+plot(x, y, xlab = "lstat (%)", ylab = "medv (milliers de $)", pch = 19, col = "grey75", cex = 0.6)
+abline(modele, col = "red", lwd = 2)
+ordre <- order(x)
+lines(x[ordre], fitted(modele2)[ordre], col = "blue", lwd = 2)
+lines(x[ordre], fitted(modele3)[ordre], col = "darkgreen", lwd = 2, lty = 2)
+lines(x[ordre], fitted(modele4)[ordre], col = "purple", lwd = 2, lty = 3)
+legend("topright", legend = paste("Degré", 1:4), col = c("red", "blue", "darkgreen", "purple"),
+       lwd = 2, lty = c(1, 1, 2, 3), cex = 0.8)
+```
+
+```{r aic}
+# Partie 2 - Q9 et Q10 : R2 et AIC des modèles
+modeles <- list(modele, modele2, modele3, modele4)
+comp_modeles <- data.frame(
+  Degre = 1:4,
+  Nb_parametres = sapply(modeles, function(m) length(coef(m))),
+  R2 = sapply(modeles, function(m) summary(m)$r.squared),
+  AIC = sapply(modeles, AIC)
+)
+kable(comp_modeles, digits = 3, row.names = FALSE,
+      caption = "\\label{tab:aic}Comparaison des modèles polynomiaux : $R^2$ (summary()) et AIC (AIC()) (n = 506)")
+```
+
+**Évolution de l'ajustement.** Le $R^2$ augmente avec le degré (Tableau \ref{tab:aic}) et les courbes suivent de mieux en mieux la forme du nuage (Figure \ref{fig:polynomes}). Le gain est important entre la droite et le degré 2 (de 0,544 à 0,641), puis faible pour les degrés 3 et 4 (0,658 puis 0,673), dont les courbes sont proches de celle du degré 2.
+
+**Pourquoi un $R^2$ plus élevé ne garantit pas une meilleure prévision.** Le $R^2$ est calculé sur les données qui ont servi à ajuster le modèle, et il augmente toujours quand on ajoute un degré. Un polynôme de degré élevé peut coller aux particularités de cet échantillon plutôt qu'à la tendance générale, et moins bien prévoir medv pour de nouveaux secteurs, surtout aux extrémités de lstat.
+
+**Comparaison des AIC et choix du modèle.** L'AIC diminue à chaque degré : fortement entre le degré 1 et le degré 2 (environ $-118$), beaucoup moins ensuite (environ $-21$ à chaque fois). Le plus petit AIC est celui du degré 4. Ce critère ne suffit pas à lui seul :
+
+- **Qualité de l'ajustement** : l'essentiel du gain de $R^2$ est obtenu dès le degré 2.
+- **Graphiques** : le degré 2 capte déjà la forme courbe du nuage, et les courbes des degrés 3 et 4 en sont proches.
+- **Complexité** : chaque degré ajoute un paramètre, rend le modèle plus difficile à interpréter et augmente le risque de surajustement.
+
+Nous retenons donc le **modèle de degré 2** : il apporte l'essentiel de l'amélioration par rapport à la droite avec un seul paramètre en plus. Le degré 4 a le plus petit AIC, mais son gain sur le $R^2$ et sur les graphiques est faible au regard de sa complexité.
+
+# Discussion critique
+
+## Principaux constats
+
+- **Les salaires diffèrent nettement selon la catégorie professionnelle.** La médiane est de 20 \$ en catégories 1 et 2 contre 14 \$ en catégorie 5, et les salaires sont beaucoup plus dispersés dans les catégories 1 et 2 (écarts-types de 16,41 et 13,73 \$) qu'en catégorie 5 (4,40 \$).
+- **Le niveau d'études est associé à un salaire plus élevé.** La médiane passe de 12,5 \$ (niveaux 32-39, 232 personnes) à 19,8 \$ (master, 29 personnes). Cette association ne mesure pas l'effet propre du diplôme.
+- **L'écart de salaire entre femmes et hommes dépend du niveau de comparaison.** Il est de 1,70 \$ en médiane sur l'ensemble, se retrouve en catégories 1 et 2, mais disparaît en catégorie 5.
+
+## Différences observées, causalité et discrimination
+
+Discriminer, c'est traiter différemment des personnes dans une situation comparable. Or les groupes comparés ici diffèrent sur d'autres caractéristiques : l'écart de salaire entre hommes et femmes disparaît en catégorie 5, et celui entre syndiqués et non-syndiqués s'inverse en catégorie 2. Une partie des écarts globaux vient donc de la composition des groupes, et une différence observée ne prouve pas une discrimination (pas plus que l'absence d'écart ne prouve son absence). Elle ne prouve pas non plus un lien de causalité : les données sont observationnelles, des facteurs non observés peuvent agir sur le groupe et sur le salaire, le sens de la relation est parfois incertain (le syndicat augmente-t-il le salaire, ou les emplois bien payés sont-ils plus syndiqués ?), et avec de petits effectifs, un écart peut être dû au hasard. Deux variables de contexte pourraient modifier les comparaisons :
+
+- **L'ancienneté dans l'emploi**, qui peut différer selon le sexe, le diplôme ou le syndicat (carrières interrompues, entrée récente) et dont l'âge n'est qu'un indicateur imparfait.
+- **Le secteur et la taille de l'employeur** (public ou privé, petite ou grande entreprise), qui influencent fortement le niveau de salaire et la présence syndicale.
+
+## Ce que permettent les classes de revenu du foyer
+
+*Méthode* : `table()`, `prop.table()` et `cumsum()` pour les fréquences cumulées.
+
+```{r rev-foyer, include=FALSE}
+# Partie 1 - Q25 : classes de revenu du foyer
+eff_rev <- table(recens$REV_FOYER)
+tab_rev <- rbind(Effectif = as.vector(eff_rev),
+                 "Fréquence (%)" = round(100 * as.vector(prop.table(eff_rev)), 1),
+                 "Cumulée (%)" = round(100 * cumsum(as.vector(prop.table(eff_rev))), 1))
+colnames(tab_rev) <- names(eff_rev)
+tab_rev_k <- kable(tab_rev, caption = "Répartition des foyers par classe de revenu annuel (n = 599 ; fréquences en % de 599)")
+```
+
+**Ce que les classes permettent de décrire** (tableau complet en annexe B) : la répartition des foyers entre les classes et leur ordre (la classe la plus fréquente est la classe 14, avec 14,9 % des foyers ; 8,0 % des foyers sont dans la classe 16, la plus élevée) ; des positions ordinales grâce aux fréquences cumulées (la classe médiane est la classe 12 : 52,4 % des foyers sont dans les classes 1 à 12, contre 40,7 % jusqu'à la classe 11 ; le premier quartile est dans la classe 10 et le troisième dans la classe 14) ; et des comparaisons entre groupes par pourcentages conditionnels.
+
+**Ce qu'elles empêchent de calculer exactement** : la moyenne et l'écart-type (seule la classe est connue, et les classes ont des largeurs inégales : 2 000 \$ pour la classe 5, 5 000 \$ pour la classe 6 ; les centres de classe ne donneraient qu'une approximation, impossible pour une classe sans borne supérieure), les quantiles en dollars, les écarts précis entre foyers, et un revenu par personne comparable au salaire horaire individuel. La discontinuité du dictionnaire entre les classes 5 et 6 s'ajoute à ces limites.
+
+## Limites des données
+
+- **Échantillon et période.** Les 599 personnes sont uniquement des salariés, ce qui exclut par exemple les personnes sans emploi. L'échantillon n'est pas pondéré, et plusieurs groupes comptent peu de personnes, ce qui rend leurs comparaisons fragiles. Les données datent de 2012 : elles décrivent une situation passée.
+- **Variables omises.** Le fichier ne contient ni le nombre d'heures travaillées, ni l'ancienneté, ni le secteur ou le type de contrat, qui peuvent influencer à la fois le groupe et le salaire.
+- **Données Boston** : 1970, une seule agglomération, medv plafonnée à 50.
+
+## Mise en perspective avec des données récentes
+
+La comparaison optionnelle avec la médiane OEWS 2025 du BLS figure en annexe C : corrigé de l'inflation, l'écart passe d'environ 63 % à environ 17 %, mais les deux sources ne sont pas directement comparables.
+
+# Conclusion
+
+Les salaires horaires de l'échantillon ont une distribution très asymétrique, mieux résumée par la médiane (15 \$/h) que par la moyenne. Ils varient nettement selon la catégorie professionnelle et le diplôme, beaucoup moins selon l'âge. Les comparaisons à l'intérieur des catégories montrent qu'une partie des écarts globaux, entre femmes et hommes comme entre syndiqués et non-syndiqués, vient de la composition des groupes : ces écarts restent descriptifs.
+
+Pour Boston, la valeur des logements baisse nettement avec lstat ($r$ = `r round(r, 2)`), mais la relation est courbe, comme le montrent les résidus et le régressogramme. Le polynôme de degré 2 capte l'essentiel de cette courbure et reste le meilleur compromis entre qualité d'ajustement et simplicité.
+
+# Déclaration d'utilisation de l'IA
+
+L'outil Claude (Anthropic) a été utilisé pour les points suivants :
+
+- **Compréhension** : l'IA nous a aidés à bien comprendre les consignes de l'énoncé, le fonctionnement de certaines fonctions R et quelques notions du cours.
+- **Syntaxe R** : les fonctions suivantes, hors de la liste « Aide technique R » de l'énoncé, ont été proposées par l'IA, car nous ne maîtrisions pas leur syntaxe : `sapply()`, `split()`, `cut()`, `lines()`, `abline()`, `barplot()`, `pie()`, `interaction()`, `droplevels()`, `IQR()`, `var()`, `duplicated()`, `rbind()`, `knitr::kable()` et `cor()`.
+- **Salaire minimum fédéral** : l'IA a proposé d'utiliser comme seuil de contrôle le salaire minimum fédéral américain (7,25 \$/h, en vigueur depuis le 24 juillet 2009 et donc applicable à l'enquête de juillet 2012 ; source : U.S. Department of Labor).
+- **Structure du rapport** : l'IA a réorganisé nos réponses selon le plan demandé.
+
+Les analyses, le choix des méthodes et l'interprétation des résultats ont été réalisés par le binôme, qui est en mesure de les expliquer.
+
+# Bibliographie
+
+- Énoncé du TP « Statistique descriptive et régression sous R », Université Paris Cité, 2026-2027.
+- R Core Team, *R: A Language and Environment for Statistical Computing*, Vienne.
+- Venables W. N., Ripley B. D., *Modern Applied Statistics with S*, Springer, 2002 (`MASS`).
+- Harrison D., Rubinfeld D. L., « Hedonic prices and the demand for clean air », *Journal of Environmental Economics and Management*, 5, 1978, p. 81-102 (origine du jeu `Boston`).
+- U.S. BLS (OEWS mai 2025, CPI-U) ; U.S. Department of Labor (salaire minimum).
+
+\newpage
+\addtocontents{toc}{\protect\setcounter{tocdepth}{0}}
+
+# Annexes {-}
+
+## A. Sorties brutes de contrôle {-}
+
+```{r annexe-str, echo=TRUE}
+str(recens[, 1:11])
+summary(recens[, 1:11])
+cat("Doublons :", sum(duplicated(recens[, 1:11])), " | NA :", sum(is.na(recens[, 1:11])), "\n")
+```
+
+```{r annexe-suspects}
+susp_aff <- suspects
+names(susp_aff) <- names(apercu)
+kable(susp_aff, row.names = FALSE,
+      caption = "Individus relevant d'au moins une règle de contrôle (aucun n'est supprimé)")
+```
+
+## B. Analyses et tableaux complémentaires {-}
+
+### B.1 Répartition des variables qualitatives (effectifs, fréquences et choix des graphiques) {-}
+
+*Méthode* : `table()` et `prop.table()` ; graphiques avec `pie()` et `barplot()` (tri par `sort()`).
+
+```{r effectifs}
+# Partie 1 - Q6 : effectifs et fréquences des variables qualitatives
 tab_freq <- function(x, nom) {
   eff <- table(x)
   data.frame(
@@ -211,466 +782,92 @@ tableau_effectifs_frequences <- rbind(
   tab_freq(recens$SYNDICAT, "SYNDICAT"),
   tab_freq(recens$CATEGORIE, "CATEGORIE")
 )
-tableau_effectifs_frequences
+
+# Présentation sur trois blocs de colonnes pour gagner de la place
+tef <- tableau_effectifs_frequences
+abrev <- c(SEXE = "SEXE", REGION = "REG", STAT_MARI = "MARI", SYNDICAT = "SYND", CATEGORIE = "CAT")
+tef$Variable <- abrev[tef$Variable]
+names(tef) <- c("Var.", "Mod.", "n", "%")
+nb <- ceiling(nrow(tef) / 3)
+blocs <- lapply(0:2, function(k) {
+  b <- tef[(k * nb + 1):min((k + 1) * nb, nrow(tef)), ]
+  if (nrow(b) < nb) b[(nrow(b) + 1):nb, ] <- NA
+  b
+})
+tab_2col <- do.call(cbind, blocs)
+rownames(tab_2col) <- NULL
+options(knitr.kable.NA = "")
+kable(tab_2col, caption = "\\label{tab:effectifs}Effectifs et fréquences (%) des variables qualitatives (dénominateur : 599 pour chaque variable ; REG = REGION, MARI = STAT\\_MARI, SYND = SYNDICAT, CAT = CATEGORIE)")
 ```
-## Les dénominateurs
 
-Ici, pour chaque variable, le dénominateur est 599 (tous les individus), car aucune de ces cinq variables n’a de valeur manquante
+Aucune de ces cinq variables n'ayant de valeur manquante, **le dénominateur est 599** pour chacune (Tableau \ref{tab:effectifs}).
 
-## 7. Choisir deux représentations graphiques adaptées à ces variables ; expliquer pourquoi ces graphiques sont plus lisibles que d’autres.
-
-```{r}
-# 1. Diagrammes circulaires réservés aux variables binaires
-par(mfrow = c(1, 2))
-
+```{r graphiques-qualitatifs, fig.height=4.6, out.width="90%", fig.cap="Répartition des variables qualitatives : diagrammes circulaires pour les variables binaires, diagrammes en barres (en \\% de 599) pour les autres"}
+# Partie 1 - Q7 : deux représentations graphiques adaptées
+layout(matrix(c(1, 1, 1, 2, 2, 2,
+                3, 3, 4, 4, 5, 5), nrow = 2, byrow = TRUE), heights = c(1, 1.2))
+par(mar = c(1, 1, 2.5, 1))
 pct_sexe <- round(100 * prop.table(table(recens$SEXE)), 1)
-pie(pct_sexe,
-    labels = paste0(names(pct_sexe), " (", pct_sexe, " %)"),
-    main = "Répartition par sexe",
-    col = c("lightpink", "lightblue"))
-
+pie(pct_sexe, labels = paste0(names(pct_sexe), " (", pct_sexe, " %)"),
+    main = "Sexe", col = c("lightpink", "lightblue"))
 pct_synd <- round(100 * prop.table(table(recens$SYNDICAT)), 1)
-pie(pct_synd,
-    labels = paste0(names(pct_synd), " (", pct_synd, " %)"),
-    main = "Appartenance syndicale",
-    col = c("grey85", "steelblue"))
-
-# 2. Diagrammes en barres pour les variables à plus de deux modalités
-par(mfrow = c(1, 3))
-
-pct_reg <- 100 * prop.table(table(recens$REGION))
-barplot(pct_reg,
-        main = "Région",
-        ylab = "Pourcentage (%)",
-        ylim = c(0, 40),
-        col = "steelblue")
-
-pct_mari <- 100 * prop.table(table(recens$STAT_MARI))
-barplot(pct_mari,
-        main = "Statut matrimonial",
-        ylab = "Pourcentage (%)",
-        ylim = c(0, 65),
-        col = "steelblue")
-
-pct_cat <- sort(100 * prop.table(table(recens$CATEGORIE)), decreasing = TRUE)
-barplot(pct_cat,
-        main = "Catégorie prof. (triée)",
-        xlab = "Code catégorie",
-        ylab = "Pourcentage (%)",
-        ylim = c(0, 25),
-        col = "steelblue")
-
-par(mfrow = c(1, 1))
-```
-### Représentations graphiques des variables qualitatives
-Deux représentations ont été retenues pour décrire les cinq variables qualitatives nominales (n = 599) :
-
-*Diagramme circulaire (SEXE, SYNDICAT)* : adapté aux variables binaires, car deux secteurs suffisent à visualiser les proportions globales.
-*Diagramme en barres en pourcentages (REGION, STAT_MARI, CATEGORIE)* : plus lisible dès trois modalités, car l'œil compare mieux des longueurs alignées sur une même base que des angles proches (NE à 21,5 % contre NW à 20,4 %) ou de très faibles parts (V à 1,0 % dans STAT_MARI).
-*Tri décroissant pour CATEGORIE* : légitime car la variable est nominale (10 modalités sans ordre naturel) et facilite la hiérarchisation des professions.
-*Graphiques écartés* : le camembert devient illisible avec 10 modalités ou de petites parts, l'histogramme est réservé aux variables quantitatives continues, et le diagramme en mosaïque perd en clarté lorsque les effectifs sont très déséquilibrés. 
-
-## 8. Étudier la répartition des niveaux d’études : conserver d’abord les codes d’origine puis proposer un regroupement argumenté.
-
-```{r}
-# 1. Distribution sur les codes d'origine (32 à 46)
-eff_etud <- table(recens$NIV_ETUDES)
-freq_etud <- round(100 * prop.table(eff_etud), 2)
-
-# Tableau récapitulatif effectifs + fréquences (%)
-tab_etud_orig <- cbind(Effectif = eff_etud, Frequence_pct = freq_etud)
-addmargins(tab_etud_orig, margin = 1) # Ajoute la ligne Total
-
-# Diagramme en barres en pourcentages (ordre naturel conservé)
-barplot(100 * prop.table(eff_etud),
-  main = "Répartition des niveaux d'études (codes d'origine)",
-  xlab = "Code niveau d'études",
-  ylab = "Pourcentage (%)",
-  col = "grey80",
-  ylim = c(0, 35)
-)
-
-# 2. Regroupement en 6 classes via cut()
-
-niv_num <- as.numeric(as.character(recens$NIV_ETUDES))
-
-recens$ETUDES_GRP <- cut(
-  niv_num,
-  breaks = c(31, 39, 42, 43, 44, 45, 46),
-  labels = c(
-    "32-39 : Primaire/Secondaire",
-    "40-42 : Postsecondaire sans bachelor",
-    "43 : Bachelor",
-    "44 : Master",
-    "45 : Diplôme d'école spécifique",
-    "46 : Doctorat"
-  )
-)
-
-# Tableau effectifs et fréquences (%) après regroupement
-eff_grp <- table(recens$ETUDES_GRP)
-freq_grp <- round(100 * prop.table(eff_grp), 2)
-tab_etud_grp <- cbind(Effectif = eff_grp, Frequence_pct = freq_grp)
-addmargins(tab_etud_grp, margin = 1)
-
-# Diagramme en barres du niveau d'études regroupé
-par(mar = c(12, 4, 4, 2)) # marge basse élargie
-barplot(100 * prop.table(eff_grp),
-  main = "Répartition par niveau d'études regroupé",
-  ylab = "Pourcentage (%)",
-  col = "lightblue",
-  las = 2, # Étiquettes verticales pour la lisibilité
-  ylim = c(0, 45)
-)
+pie(pct_synd, labels = paste0(names(pct_synd), " (", pct_synd, " %)"),
+    main = "Appartenance syndicale", col = c("grey85", "steelblue"))
+par(mar = c(4, 4, 2.5, 1))
+barplot(100 * prop.table(table(recens$REGION)), main = "Région",
+        ylab = "Pourcentage (%)", ylim = c(0, 40), col = "steelblue")
+barplot(100 * prop.table(table(recens$STAT_MARI)), main = "Statut matrimonial",
+        ylab = "Pourcentage (%)", ylim = c(0, 65), col = "steelblue")
+barplot(sort(100 * prop.table(table(recens$CATEGORIE)), decreasing = TRUE),
+        main = "Catégorie (triée)", xlab = "Code catégorie",
+        ylab = "Pourcentage (%)", ylim = c(0, 25), col = "steelblue")
+layout(1)
 par(mar = c(5, 4, 4, 2) + 0.1)
 ```
 
-### Regroupement des niveaux d'études
+Deux représentations ont été retenues (Figure \ref{fig:graphiques-qualitatifs}) :
 
-Avec les codes d'origine, la distribution est très inégale : les codes 32 à 38 comptent chacun entre 5 et 9 personnes (moins de 1,5 % de l'échantillon), alors que le code 39 en regroupe 187 (31,2 %). Cette dispersion rend le diagramme peu lisible et les comparaisons ultérieures fragiles.
+- **Diagramme circulaire pour SEXE et SYNDICAT** : adapté aux variables binaires, deux secteurs suffisent à visualiser les proportions.
+- **Diagramme en barres en pourcentages pour REGION, STAT_MARI et CATEGORIE** : plus lisible dès trois modalités, car l'œil compare mieux des longueurs alignées sur une même base que des angles proches (NE à 21,5 % contre NW à 20,4 %) ou de très faibles parts (V à 1,0 % dans STAT_MARI). CATEGORIE, nominale, est triée par ordre décroissant pour hiérarchiser les professions.
 
-Nous avons donc regroupé les codes en six classes, selon les catégories de l'énoncé :
+Les autres graphiques ont été écartés : le camembert devient illisible avec 10 modalités ou de petites parts, l'histogramme est réservé aux variables quantitatives, et le diagramme en mosaïque perd en clarté quand les effectifs sont très déséquilibrés.
 
-- **32-39 (primaire/secondaire)** : 232 personnes (38,7 %). Ces codes correspondent au même palier de formation, et les regrouper évite des classes de moins de 5 à 9 personnes.
-- **40-42 (postsecondaire sans bachelor)** : 215 personnes (35,9 %). Ces niveaux sont proches (études supérieures courtes ou non diplômantes) et n'atteignent pas le bachelor.
-- **43 (bachelor)** : 114 personnes (19,0 %). Ce diplôme est conservé seul car l'effectif est suffisant et le niveau est bien défini.
-- **44 (master)**, **45 (diplôme d'école spécifique)** et **46 (doctorat)** : 29, 4 et 5 personnes (4,8 %, 0,7 % et 0,8 %). Ces niveaux sont distincts, donc maintenus séparés.
+### B.2 Valeurs atypiques et choix des classes {-}
 
-Ce regroupement a une limite : les classes 45 et 46 ont des effectifs très faibles (4 et 5 personnes). Les moyennes ou les pourcentages calculés sur ces groupes seront peu fiables et doivent être interprétés avec prudence. De plus, le code 45 correspond à une formation spécifique qui n'est pas nécessairement « supérieure » au master : l'ordre croissant des classes est donc à manier avec précaution.
+**Dispersion et valeurs atypiques.** La moitié centrale des salaires est comprise entre 10,5 et 22 \$, soit un écart interquartile de `r iqr` \$. Selon la règle de $1{,}5 \times IQR$, les barrières se situent à `r barriere_basse` \$ et `r barriere_haute` \$ : aucun salaire n'est en dessous, mais `r length(atyp)` observations (4,5 %) dépassent la barrière haute, avec des valeurs de `r min(atyp)` à `r max(atyp)` \$. Ces observations ne sont pas nécessairement erronées : des salaires élevés, bien que rares, sont plausibles pour certaines professions. La règle de $1{,}5 \times IQR$ signale des valeurs éloignées du centre ; elle ne dit pas si elles sont fausses. Elles sont donc conservées.
 
-Aucune observation n'est perdue lors du regroupement : les effectifs des six classes totalisent bien 599 personnes.
+**Effet du choix des classes.** Les deux histogrammes de la Figure \ref{fig:hist-boxplot} sont tracés en densité (aire = fréquence), pour que leurs hauteurs restent comparables malgré des amplitudes différentes. Avec des classes de 2 \$, la distribution apparaît irrégulière : le mode se situe dans la classe ]`r h2$breaks[classe_max2]`, `r h2$breaks[classe_max2 + 1]`] (`r h2$counts[classe_max2]` salaires), et des pics et des creux alternent, liés en partie aux salaires ronds (10, 12, 15, 20 \$). Avec des classes de 10 \$, ces irrégularités disparaissent : la classe ]10, 20] regroupe à elle seule `r h10$counts[2]` salaires (`r round(100 * h10$counts[2] / 599, 1)` %), la distribution paraît régulière et décroissante, et la forte concentration autour de 8 à 15 \$ n'est plus visible. Des classes trop fines exagèrent les variations aléatoires ; des classes trop larges masquent la forme réelle. Le choix doit donc dépendre du niveau de détail recherché et être indiqué avec chaque histogramme.
 
-## 9. Comparer la structure des catégories 1, 2 et 5 selon le sexe et le niveau d’études. Utiliser des pourcentages conditionnels clairement identifiés.
+### B.3 Fonction de répartition empirique du salaire {-}
 
-```{r}
-# --- 9a. Catégorie x sexe ---
-sous <- subset(recens, CATEGORIE %in% c(1, 2, 5))
-sous$CATEGORIE <- droplevels(sous$CATEGORIE)     
-t_sexe <- table(sous$CATEGORIE, sous$SEXE)
+*Méthode* : `ecdf()`, tracée avec `plot()` ; lecture graphique vérifiée par le calcul de $F(20)$.
 
-knitr::kable(addmargins(t_sexe),
-  caption = "Effectifs par catégorie et par sexe (n = 273)"
-)
-
-tab_sexe_pct <- round(100 * prop.table(t_sexe, margin = 1), 1)
-knitr::kable(tab_sexe_pct,
-  caption = "Distribution conditionnelle du sexe sachant la catégorie (% en ligne ; dénominateur : effectif de la catégorie)"
-)
-
-part_F <- 100 * mean(recens$SEXE == "F") # part des femmes dans les 599 personnes (≈ 49,6)
-
-barplot(t(prop.table(t_sexe, margin = 1)) * 100,
-  beside = TRUE, legend.text = TRUE,
-  ylab = "% dans la catégorie", ylim = c(0, 100),
-  main = "Répartition par sexe selon la catégorie",
-  sub = "% calculés dans chaque catégorie (n = 273) ; pointillé : part des femmes dans l'échantillon (n = 599)",
-  args.legend = list(x = "topleft")
-)
-abline(h = part_F, lty = 2)
-
-# --- 9b. Catégorie x niveau d'études regroupé ---
-t_etud <- table(sous$CATEGORIE, sous$ETUDES_GRP)
-
-knitr::kable(addmargins(t_etud),
-  caption = "Effectifs par catégorie et par niveau d'études regroupé (n = 273)"
-)
-
-tab_etud_pct <- round(100 * prop.table(t_etud, margin = 1), 1)
-knitr::kable(tab_etud_pct,
-  caption = "Distribution conditionnelle du niveau d'études sachant la catégorie (% en ligne ; dénominateur : effectif de la catégorie)"
-)
-
-# Graphique : barres empilées (profil d'études par catégorie)
-par(mar = c(6, 4, 4, 8), xpd = TRUE) # marge droite élargie pour la légende
-barplot(t(prop.table(t_etud, margin = 1)) * 100,
-  legend.text = c("32-39", "40-42", "43", "44", "45", "46"),
-  args.legend = list(x = "right", inset = -0.3, cex = 0.8, title = "Études"),
-  ylab = "% dans la catégorie",
-  main = "Niveau d'études selon la catégorie",
-  sub = "% calculés dans chaque catégorie (n = 273)"
-)
-par(mar = c(5, 4, 4, 2) + 0.1, xpd = FALSE) # remise à l'état normal
-```
-
-## 10.  Identifier deux différences marquantes et expliquer pourquoi les effectifs bruts peuvent conduire à une conclusion trompeuse lorsque les tailles de groupes diffèrent.
-
-```{r}
-# Indicateur : diplôme de niveau bachelor ou plus (codes >= 43)
-sous$SUP <- as.numeric(as.character(sous$NIV_ETUDES)) >= 43
-t_sup <- table(sous$CATEGORIE, sous$SUP)
-
-# Tableau de comparaison : effectifs bruts vs pourcentages dans la catégorie
-comp <- data.frame(
-  Taille       = as.vector(table(sous$CATEGORIE)),
-  Femmes_eff   = t_sexe[, "F"],
-  Femmes_pct   = round(100 * prop.table(t_sexe, margin = 1)[, "F"], 1)
-)
-knitr::kable(comp,
-  caption = "Effectifs bruts et pourcentages dans la catégorie (dénominateur : effectif de la catégorie)"
-)
-
-comp_sup <- data.frame(
-  Taille       = as.vector(table(sous$CATEGORIE)),
-  Diplome_eff  = t_sup[, "TRUE"],
-  Diplome_pct  = round(100 * prop.table(t_sup, margin = 1)[, "TRUE"], 1)
-)
-knitr::kable(comp_sup,
-  caption = "Distribution conditionnelle du niveau d'études sachant la catégorie (% en ligne ; dénominateur : effectif de la catégorie)"
-)
-```
-**Remarque :**
-L'indicateur « bachelor ou plus » regroupe les codes ≥ 43. Il résume le niveau d'études par un seul pourcentage par catégorie, ce qui rend les trois groupes comparables, alors que six classes à effectifs très inégaux le permettraient mal.
-
-**Les deux différences marquantes :** 
-
-**Composition par sexe :** les emplois de bureau sont très féminisés (76,6 % de femmes), la gestion et finance est paritaire (50,0 %), les professions libérales sont entre les deux (61,7 %).
-**Niveau d’études :** 54,9 % des professions libérales ont un bachelor ou plus, contre 43,5 % en gestion et finance et 25,5 % en bureau.
-
-**Pourquoi les effectifs bruts peuvent conduire à une conclusion trompeuse.**
-Ces comparaisons reposent sur des pourcentages calculés dans chaque catégorie, car les effectifs bruts peuvent induire en erreur quand les tailles diffèrent. Les professions libérales comptent par exemple plus de femmes que les emplois de bureau (82 contre 72), alors que leur proportion est plus faible, simplement parce que le groupe est plus grand (133 personnes contre 94). De même, la gestion et la finance et les emplois de bureau ont des nombres de diplômés proches (20 et 24), mais ces nombres représentent 43,5 % et 25,5 % de groupes de taille très différente (46 et 94 personnes). Seuls les pourcentages conditionnels, rapportés à l’effectif de chaque catégorie, permettent de comparer la structure des groupes.
-
- # 3 —  Distributions et indicateurs
-
-## 11. Pour AGE, SAL_HOR, NB_PERS et NB_ENF, présenter les indicateurs pertinents : effectif valide, moyenne, médiane, écart-type, quartiles, minimum et maximum. Justifier les indicateurs retenus.
-
-```{r}
-# Fonction pour calculer les indicateurs pertinents
-calculer_indicateurs <- function(x) {
-  c(
-    "Effectif valide" = sum(!is.na(x)),
-    "Minimum"         = min(x, na.rm = TRUE),
-    "Q1 (25 %)"       = as.numeric(quantile(x, probs = 0.25, na.rm = TRUE)),
-    "Médiane"         = median(x, na.rm = TRUE),
-    "Moyenne"         = mean(x, na.rm = TRUE),
-    "Q3 (75 %)"       = as.numeric(quantile(x, probs = 0.75, na.rm = TRUE)),
-    "Maximum"         = max(x, na.rm = TRUE),
-    "Écart-type"      = sd(x, na.rm = TRUE)
-  )
-}
-
-colonne_indicateurs <- c("AGE", "SAL_HOR", "NB_PERS", "NB_ENF")
-indicateurs <- sapply(recens[colonne_indicateurs], calculer_indicateurs)
-knitr::kable(indicateurs, digits = 2, caption = "Indicateurs statistiques pour AGE, SAL_HOR, NB_PERS et NB_ENF")
-
-```
-
-L'écart-type calculé par `sd()` est l'écart-type corrigé (dénominateur n − 1), exprimé dans l'unité de la variable ($ pour SAL_HOR, ans pour AGE).
-
-### Justification des indicateurs retenus
-
-Les indicateurs répondent à des questions différentes : l'**effectif valide** vérifie le nombre d'observations utilisables (599 pour chaque variable), la **moyenne** et l'**écart-type** décrivent le centre et la dispersion, la **médiane** et les **quartiles** donnent des mesures alternatives, peu sensibles aux valeurs extrêmes, et le **minimum** et le **maximum** donnent l'étendue et aident à repérer les valeurs atypiques. Les utiliser ensemble permet de vérifier si la moyenne résume correctement la variable.
-
-- **AGE** : la moyenne (41,85 ans) et la médiane (42 ans) sont proches, la distribution est donc plutôt symétrique. La moyenne, avec l'écart-type (14,12 ans), la décrit correctement.
-- **SAL_HOR** : la moyenne (17,90 $) dépasse nettement la médiane (15,0 $), et le maximum (99 $) est très éloigné du troisième quartile (22,0 $). La distribution est asymétrique à droite : quelques salaires élevés tirent la moyenne vers le haut. La médiane et les quartiles (10,5 $ et 22,0 $) décrivent donc mieux le salaire typique.
-- **NB_PERS** : variable discrète centrée autour de 3 (moyenne 3,11, médiane 3). Le maximum de 13 est un cas isolé, déjà signalé lors du contrôle des données.
-- **NB_ENF** : variable discrète très concentrée sur 0. La médiane et le premier quartile valent 0, donc au moins la moitié des personnes n'ont pas d'enfant, et la moyenne (0,53) correspond à une valeur que la plupart des personnes n'ont pas. Elle est donc peu informative. Nous la présentons car elle est demandée, mais les quartiles la décrivent mieux.
-
-  ## 12. Étudier la forme de la distribution des salaires horaires (asymétrie, dispersion, valeurs atypiques) à l’aide d’un histogramme et d’une boîte à moustaches.
-
-```{r}
-hist(recens$SAL_HOR, breaks = seq(0, 100, by = 5), main = "Histogramme des salaires horaires", xlab = "Salaire horaire ($)", col = "lightblue", border = "white", freq = FALSE)
-boxplot(recens$SAL_HOR, main = "Boîte à moustaches des salaires horaires", xlab = "Salaire horaire ($)", col = "lightgreen", horizontal = TRUE)
-boxplot.stats(recens$SAL_HOR)$stats
-```
-
-D'apres l'histogramme, la distribution des salaires horaires est fortement asymétrique à droite, avec une majorité de salaires concentrés entre 5 $ et 30 $, et quelques valeurs extrêmes allant jusqu'à 99 $, (le nombre de classes a été choisi pour un compromis entre lisibilité et détail de la distribution). La boîte à moustaches confirme l’asymétrie : la médiane (15 $) est plus proche du premier quartile (10,5 $) que du troisième (22 $), et la moustache supérieure est bien plus longue que l’inférieure. La moitié centrale des salaires est comprise entre 10,5 $ et 22 $ (écart interquartile de 11,5 $). Selon la règle usuelle (1,5 fois l’écart interquartile au-delà des quartiles), 27 salaires, soit 4,5 pour cent de l’échantillon, sont signalés comme atypiques, tous par le haut, jusqu’à 99 $, aucun ne l’est par le bas. Ces valeurs sont conservées dans l’analyse : rien n’indique qu’il s’agisse d’erreurs.
-
-
-## 13. Tracer deux histogrammes de SAL_HOR avec des découpages différents. Expliquer comment le choix des classes peut modifier la lecture de la distribution.
-
-```{r}
-par(mfrow = c(1, 2))
-hist(recens$SAL_HOR, breaks = seq(0, 100, by = 2), freq = FALSE,
-     main = "Classes de 2 $", xlab = "Salaire horaire ($)", ylab = "Densité",
-     col = "lightblue", border = "white", ylim = c(0, 0.085))
-hist(recens$SAL_HOR, breaks = seq(0, 100, by = 10), freq = FALSE,
-     main = "Classes de 10 $", xlab = "Salaire horaire ($)", ylab = "Densité",
-     col = "lightblue", border = "white", ylim = c(0, 0.085))
-par(mfrow = c(1, 1))
-```
-Les deux histogrammes sont en densité de fréquence (aire = fréquence) pour que leurs hauteurs soient comparables malgré des amplitudes différentes (2 $ et 10 $).
-
-On observe que le choix des classes influence la perception de la distribution. Avec des classes de 2 $, l'histogramme montre une distribution plus détaillée, révélant des variations fines et des pics dans les salaires. En revanche, avec des classes de 10 $, la distribution semble plus lisse et moins détaillée, ce qui peut masquer certaines caractéristiques importantes, comme les concentrations de salaires autour de certains niveaux. Le choix des classes doit donc être fait en fonction de l'objectif de l'analyse et du niveau de détail souhaité.
-
-## 14. À partir des indicateurs déjà calculés à la question 11, comparer la moyenne et la médiane du salaire horaire ; discuter la pertinence de chacune pour résumer la distribution, sans reproduire les mêmes tableaux.
-
-```{r}
-moy <- mean(recens$SAL_HOR)
-med <- median(recens$SAL_HOR)
-moy - med                              # écart : ≈ 2,90 $
-100 * (moy - med) / med                # écart relatif : ≈ 19 %
-100 * mean(recens$SAL_HOR < moy)       # % de salaires inférieurs à la moyenne : ≈ 62,4
-```
-
-Le salaire horaire moyen (17,90 $) dépasse nettement le salaire médian (15,0 $), d’environ 19 %. Cet écart traduit l’asymétrie à droite déjà observée : un petit nombre de salaires élevés tire la moyenne vers le haut. Ainsi, 62,4 % des personnes de l’échantillon gagnent moins que la moyenne, ce qui montre qu’elle ne décrit pas la situation de la majorité.
-
-La sensibilité des deux indicateurs aux valeurs atypiques confirme cette différence : en retirant les 27 salaires situés au-delà de la barrière de 1,5 × IQR (4,5 % de l’échantillon), la moyenne passe de 17,90 $ à 16,18 $, soit une baisse d’environ 10 %, alors que la médiane ne varie que de 15,0 $ à 14,5 $. La médiane est donc plus robuste et résume mieux le salaire habituel. La moyenne garde son intérêt, car elle tient compte de l’ampleur de tous les salaires et permet de calculer une masse salariale, mais elle doit être interprétée avec prudence et accompagnée de la médiane.
-
-## 15. Calculer l’écart interquartile et repérer les observations au-delà des moustaches selon la règle usuelle de 1,5 × IQR. Ces observations sont-elles nécessairement erronées ?
-
-```{r}
-iqr <- IQR(recens$SAL_HOR)                 # 11,5
-q1 <- quantile(recens$SAL_HOR, 0.25)
-q3 <- quantile(recens$SAL_HOR, 0.75)
-barriere_basse <- q1 - 1.5 * iqr                             # barrière basse : -6,75
-barriere_haute <- q3 + 1.5 * iqr                             # barrière haute : 39,25
-
-iqr
-barriere_basse
-barriere_haute
-
-atyp <- recens$SAL_HOR[recens$SAL_HOR < barriere_basse | recens$SAL_HOR > barriere_haute]
-length(atyp)                               # 27
-sort(atyp)
-```
-
-L'écart interquartile du salaire horaire vaut 11,5 $ (Q1 = 10,5 $ et Q3 = 22,0 $). Selon la règle de 1,5 × IQR, les barrières se situent à −6,75 $ et 39,25 $. Aucun salaire n'est inférieur à la barrière basse, mais 27 observations dépassent la barrière haute, avec des valeurs allant de 40 $ à 99 $.
-
-Non, ces observations ne sont pas nécessairement erronées. Elles représentent des salaires horaires élevés qui, bien que rares, peuvent être valides dans le contexte de certaines professions ou postes. La règle de 1,5 × IQR est une méthode statistique pour identifier les valeurs atypiques, mais elle ne permet pas de déterminer si ces valeurs sont incorrectes ou non. Il est important d'examiner le contexte et les caractéristiques des individus concernés avant de conclure à une erreur.
-
-## 16. . Tracer et commenter une fonction de répartition empirique pour AGE ou SAL_HOR ; en déduire une proportion ou un quantile à partir du graphique.
-
-```{r}
+```{r ecdf, fig.height=2.7, fig.width=6, fig.cap="Fonction de répartition empirique du salaire horaire (n = 599)"}
+# Partie 1 - Q16 : fonction de répartition empirique
 Fn <- ecdf(recens$SAL_HOR)
-
-plot(Fn, main = "Fonction de répartition empirique du salaire horaire",
-     xlab = "Salaire horaire ($)", ylab = "F(x) = proportion de salaires ≤ x",
-     verticals = TRUE, do.points = FALSE)
-
-# proportion de salaires ≤ 20 $
+plot(Fn, main = "", xlab = "Salaire horaire ($)",
+     ylab = "Proportion de salaires <= x", verticals = TRUE, do.points = FALSE)
 abline(v = 20, lty = 2); abline(h = Fn(20), lty = 2)
-Fn(20)                               # ≈ 0,713
-Fn(40)
 ```
 
-La fonction de répartition empirique du salaire horaire est une fonction en escalier, croissante de 0 à 1, qui fait un saut de 1/599 à chaque observation. Elle monte rapidement dans les bas salaires puis ralentit : il faut aller jusqu'à 40 $ pour atteindre 0,96. Cette approche lente de 1 confirme l'asymétrie à droite et la longue queue de salaires élevés.
+La fonction de répartition empirique (Figure \ref{fig:ecdf}) est une fonction en escalier, croissante de 0 à 1, qui fait un saut de 1/599 à chaque observation. Elle monte rapidement dans les bas salaires puis ralentit : il faut atteindre 40 \$ pour dépasser `r round(Fn(40), 2)`. Cette approche lente de 1 confirme l'asymétrie à droite. La lecture graphique à $x$ = 20 \$ donne $F(20) \approx 0{,}71$ : environ 71 % des personnes gagnent au plus 20 \$ de l'heure, ce que confirme le calcul exact ($F(20)$ = `r round(Fn(20), 3)`).
 
-Sur le graphique, la lecture à x = 20 $ donne F(20) ≈ 0,71 : environ 71 pour cent des personnes gagnent au plus 20 $ de l'heure. Le calcul exact confirme cette lecture (F(20) = 0,713).
+### B.4 Salaire et âge {-}
 
-## 17. Expliquer la différence entre la variance descriptive (dénominateur n) et la variance corrigée (dénominateur n − 1).Préciser que var() dans R utilise n − 1 pour au moins deux observations valides.
+*Méthode* : nuage de points avec `plot()`, classes d'âge avec `cut()`, salaires moyens par classe avec `aggregate()` reliés par `lines()`, corrélation avec `cor()`.
 
-```{r}
-x <- recens$SAL_HOR
-n <- length(x)
-
-var_corrigee    <- var(x)                         # n - 1 : ce que fait R
-var_descriptive <- sum((x - mean(x))^2) / n       # n : formule du cours
-c(var_corrigee, var_descriptive)
-var_corrigee * (n - 1) / n                        # retrouve var_descriptive
-
-sd(x)                  # écart-type corrigé
-sqrt(var_descriptive)  # écart-type descriptif
-```
-
-La variance descriptive divise la somme des carrés des écarts à la moyenne par n : c’est la moyenne des carrés des écarts, qui décrit exactement les n observations disponibles. La variance corrigée divise par n − 1 et sert à estimer la variance de la population dont l’échantillon est tiré : comme la moyenne est elle-même estimée à partir des données, la division par n sous-estime légèrement la variance de la population, et la division par n − 1 corrige ce biais.
-
-La fonction var() utilise le dénominateur n − 1, où n est le nombre d’observations valides (non manquantes), elle n’est définie que si n ≥ 2 et renvoie NA pour une seule observation.
-
-
-# 4 — Comparer et interpréter
-
-## 18. Comparer les salaires horaires des catégories professionnelles 1, 2 et 5 dans un tableau commun et un graphique comparatif. Commenter les différences de centre et de dispersion.
-
-```{r}
-# Comparaison des salaires horaires selon la catégorie professionnelle (1, 2 et 5)
-stats_cat <- sapply(split(sous$SAL_HOR, sous$CATEGORIE), calculer_indicateurs)
-
-knitr::kable(stats_cat, digits = 2,
-             caption = "Salaire horaire ($) selon la catégorie professionnelle (n = 273)")
-
-
-
-# Graphique comparatif
-boxplot(SAL_HOR ~ CATEGORIE, data = sous,
-        xlab = "Catégorie professionnelle", ylab = "Salaire horaire ($)",
-        main = "Salaire horaire selon la catégorie", col = "lightblue")
-
-```
-
- **Centre :** les catégories 1 et 2 ont la même médiane (20 $ de l'heure) et des moyennes proches (25,22 $ et 23,93 $). Les employés de bureau (catégorie 5) gagnent nettement moins : médiane de 14 $, moyenne de 15,16 $, soit environ 6 $ de moins.
- **Moyenne et médiane :** en catégorie 1, la moyenne (25,22 $) est bien au-dessus de la médiane (20 $) : quelques salaires très élevés, jusqu'à 99 $, la tirent vers le haut. En catégorie 5, les deux sont proches (15,16 $ et 14 $), donc les salaires sont répartis plus régulièrement.
- **Dispersion :** en catégorie 5, les salaires sont assez proches les uns des autres (écart-type de 4,40 $, écart interquartile de 6 $). En catégories 1 et 2, ils sont beaucoup plus variés (écarts-types de 16,41 $ et 13,73 $, écarts interquartiles de 15,75 $ et 15 $), soit plus de deux fois l'écart de la catégorie 5.
- **Valeurs atypiques :** elles sont plus nombreuses dans les catégories les mieux payées et absentes en catégorie 5.
-
-## 19. Comparer les salaires horaires selon le sexe, globalement puis à l’intérieur des catégories 1, 2 et 5. Les conclusions sont-elles identiques ?
-
-```{r}
-# Comparaison globale selon le sexe
-sexe_stats <- sapply(split(recens$SAL_HOR, recens$SEXE), calculer_indicateurs)
-
-knitr::kable(sexe_stats, digits = 2,
-             caption = "Salaire horaire ($) selon le sexe (n = 599)")
-
-
-# Comparaison selon le sexe à l'intérieur des catégories 1, 2 et 5
-sexe_cat_stats <- sapply(split(sous$SAL_HOR, list(sous$CATEGORIE, sous$SEXE)), calculer_indicateurs)
-
-knitr::kable(sexe_cat_stats, digits = 2,
-             caption = "Salaire horaire ($) selon le sexe et la catégorie professionnelle (n = 273)")
-
-
-# Global : F en rose, M en bleu
-boxplot(SAL_HOR ~ SEXE, data = recens,
-        xlab = "Sexe", ylab = "Salaire horaire ($)",
-        main = "Salaire horaire selon le sexe", col = c("lightpink", "lightblue"))
-
-# Par catégorie : ordre F.1, M.1, F.2, M.2, F.5, M.5
-boxplot(SAL_HOR ~ interaction(SEXE, CATEGORIE), data = sous,
-        xlab = "Sexe et catégorie professionnelle", ylab = "Salaire horaire ($)",
-        main = "Salaire horaire selon le sexe et la catégorie",
-        col = c("lightpink", "lightblue"))
-legend("topright", legend = c("Femmes", "Hommes"),
-       fill = c("lightpink", "lightblue"), cex = 0.8)
-```
-
-Globalement, les hommes ont un salaire horaire plus élevé que les femmes (moyenne de 19,17 $ contre 16,60 $, médiane de 15,70 $ contre 14,0 $). Cette différence se retrouve dans les catégories 1 et 2, où l'écart de médiane est de 2,0 $ et 2,6 $ en faveur des hommes, et il est plus marqué en moyenne dans la catégorie 2 (27,70 $ contre 21,59 $). En revanche, parmi les employés de bureau et d'administration (catégorie 5), l'écart disparaît : les salaires sont très proches et légèrement plus élevés chez les femmes (médiane de 14,13 $ contre 13,25 $). Les conclusions ne sont donc pas identiques selon que l'on compare globalement ou à l'intérieur des catégories. Ces constats restent descriptifs : ils ne permettent pas d'en déduire une cause, et les effectifs sont faibles dans certains groupes.
-
-
-## 20. Étudier l’association descriptive entre niveau d’études et salaire horaire. Le résultat permet-il de conclure à un effet causal du diplôme ?
-
-```{r}
-# Étude de l'association entre niveau d'études et salaire horaire
-stats_etudes <- sapply(split(recens$SAL_HOR, recens$ETUDES_GRP), calculer_indicateurs)
-knitr::kable(stats_etudes, digits = 2,
-             caption = "Salaire horaire ($) selon le niveau d'études (n = 599)")
-
-# Graphique : boîte à moustaches par niveau d'études
-par(mar = c(12, 4, 4, 2))
-boxplot(SAL_HOR ~ ETUDES_GRP, data = recens,
-        xlab = "Niveau d'études regroupé", ylab = "Salaire horaire ($)",
-        main = "Salaire horaire selon le niveau d'études", col = "lightblue",
-        las = 2) # étiquettes verticales pour la lisibilité
-
-par(mar = c(5, 4, 4, 2) + 0.1)
-
-```
-**Ce que montrent les données :**
-- Le salaire horaire tend à augmenter avec le niveau d'études : la médiane passe de 12,5 $ (niveaux 32-39) à 14,5 $ (40-42), 18,25 $ (bachelor) et 19,8 $ (master). La dispersion augmente aussi (écart-type de 7,27 $ à 18,91 $).
-- Les niveaux 45 et 46 ne comptent que 4 et 5 personnes : leurs valeurs ne sont pas interprétables.
-
-**Pourquoi on ne peut pas conclure à un effet causal du diplôme :**
-- *Le métier* : les personnes les plus diplômées sont plus souvent dans les catégories les mieux payées. Ainsi, 54,9 % des professions libérales ont un bachelor ou plus, contre 25,5 % des employés de bureau. Une partie de l'écart de salaire peut donc venir du métier exercé et pas seulement du diplôme.
-- *L'âge et l'expérience* : l'âge peut différer selon le niveau d'études et jouer lui aussi sur le salaire.
-- *Les facteurs non observés* : compétences, secteur, milieu familial, absents des données, peuvent influencer à la fois les études et le salaire.
-- *Des données observationnelles* : on compare des personnes différentes, pas la même personne avec et sans diplôme.
-
-**Conclusion :** le niveau d'études est associé à un salaire plus élevé, mais cette association ne prouve pas que le diplôme en est la cause. Les données ne permettent pas de mesurer la part du diplôme dans cet écart.
-
-## 21. Explorer le lien entre âge et salaire horaire avec un nuage de points et une tendance descriptive adaptée. Identifier les limites de l’interprétation.
-
-```{r}
-# Nuage de points : âge vs salaire horaire
-plot(recens$AGE, recens$SAL_HOR,
-     xlab = "Âge (années)", ylab = "Salaire horaire ($)",
-     main = "Nuage de points : âge vs salaire horaire", col = "steelblue", pch = 19)
-
-# Tendance : salaire moyen par classe d'âge
+```{r sal-age, fig.height=3, fig.width=6, fig.cap="Salaire horaire en fonction de l'âge, avec le salaire moyen par classe d'âge (n = 599)"}
+# Partie 1 - Q21 : âge et salaire horaire
+plot(recens$AGE, recens$SAL_HOR, xlab = "Âge (années)", ylab = "Salaire horaire ($)",
+     col = "steelblue", pch = 19, cex = 0.6)
 recens$AGE_CL <- cut(recens$AGE, breaks = c(15, 25, 35, 45, 55, 65, 80))
 tend <- aggregate(cbind(AGE, SAL_HOR) ~ AGE_CL, data = recens, FUN = mean)
-lines(tend$AGE, tend$SAL_HOR, col = "red", lwd = 2, type = "b")   # relie les moyennes de classes
+lines(tend$AGE, tend$SAL_HOR, col = "red", lwd = 2, type = "b")
+r_age <- cor(recens$AGE, recens$SAL_HOR)
+```
 
-cor(recens$AGE, recens$SAL_HOR)
-
+```{r sal-age-tab, include=FALSE}
+# Partie 1 - Q21 : salaire par classe d'âge
 tab_age <- data.frame(
   Classe     = levels(recens$AGE_CL),
   Effectif   = as.vector(table(recens$AGE_CL)),
@@ -678,441 +875,110 @@ tab_age <- data.frame(
   Mediane    = aggregate(SAL_HOR ~ AGE_CL, data = recens, FUN = median)$SAL_HOR,
   Ecart_type = aggregate(SAL_HOR ~ AGE_CL, data = recens, FUN = sd)$SAL_HOR
 )
-knitr::kable(tab_age, digits = 2, row.names = FALSE,
-             caption = "Salaire horaire ($) selon la classe d'âge (n = 599)")
+tab_age_k <- kable(tab_age, digits = 2, row.names = FALSE,
+      caption = "Salaire horaire (\\$/h) selon la classe d'âge (n = 599)")
 ```
-### Limites de l'interprétation
 
-- **Association, pas causalité :** le lien observé entre l'âge et le salaire ne prouve pas que l'âge fait augmenter le salaire. L'âge est aussi associé à d'autres variables liées au salaire, comme le niveau d'études et la catégorie professionnelle. Les données ne permettent pas de séparer la part de chacune.
-- **Lien faible :** le nuage est très dispersé. À un âge donné, les salaires varient beaucoup, donc l'âge seul ne permet pas de prévoir le salaire d'une personne (le coefficient de corrélation vaut 0,25).
-- **Lien non linéaire :** le salaire augmente surtout entre les moins de 25 ans et les 25 à 35 ans, puis varie peu, entre 19 et 22 $, sans progression régulière. Une droite résumerait mal cette forme, d'où l'usage de moyennes par classe d'âge.
-- **Comparaison de personnes différentes :** les données décrivent des personnes d'âges différents au même moment, et non l'évolution du salaire d'une même personne. Les plus âgés appartiennent aussi à une autre génération (études et marché du travail différents), ce qui peut jouer sur les écarts observés.
-- **Effectifs faibles et valeurs extrêmes :** la classe des plus de 65 ans ne compte que 20 personnes, et quelques salaires très élevés (jusqu'à 99 $) influencent les moyennes. Les résultats de cette classe sont peu fiables.
 
-## 22. Étudier la répartition de SYNDICAT selon la catégorie professionnelle et comparer, lorsque les données le permettent, les salaires des personnes syndiquées et non syndiquées.
 
-```{r}
-# 1. Répartition de SYNDICAT selon la catégorie professionnelle (n = 599)
-tab_synd <- table(recens$CATEGORIE, recens$SYNDICAT)
-knitr::kable(addmargins(tab_synd),
-             caption = "Effectifs par catégorie professionnelle et appartenance syndicale (n = 599)")
+Le nuage de points (Figure \ref{fig:sal-age}) est très dispersé. La tendance descriptive retenue relie les salaires moyens par classe d'âge (tableau en B.6) : le salaire moyen augmente nettement jusqu'à la classe des 35-45 ans (de 11,84 à 19,45 \$), puis varie peu, entre 19 et 22 \$, sans progression régulière. Le coefficient de corrélation linéaire est faible ($r$ = `r round(r_age, 2)`). Limites de l'interprétation : l'âge est lié au diplôme et à la catégorie, dont les données ne permettent pas de séparer les effets : ce lien n'est pas causal. Il est faible et non linéaire, d'où l'usage de moyennes par classe plutôt que d'une droite. Les données sont transversales (les plus âgés appartiennent aussi à une autre génération), et la classe des plus de 65 ans ne compte que 20 personnes.
 
-# Pourcentages conditionnels en ligne (dénominateur : effectif de chaque catégorie)
-pct_synd <- round(100 * prop.table(tab_synd, margin = 1), 1)
-knitr::kable(as.data.frame.matrix(pct_synd),
-             caption = "Taux de syndicalisation par catégorie (% en ligne ; dénominateur : effectif de la catégorie)")
+### B.5 Tableaux complets des comparaisons de salaires {-}
 
-# 2. Comparaison globale des salaires selon l'appartenance syndicale (n = 599)
-sal_synd_global <- sapply(split(recens$SAL_HOR, recens$SYNDICAT), calculer_indicateurs)
-knitr::kable(sal_synd_global, digits = 2,
-             caption = "Salaire horaire ($) selon l'appartenance syndicale (ensemble, n = 599)")
+```{r annexe-tableaux-complets}
+kable(sexe_complet, digits = 2, caption = "Salaire horaire (\\$/h) selon le sexe : tous les indicateurs")
+kable(stats_etudes, digits = 2, caption = "Salaire horaire (\\$/h) selon le niveau d'études : tous les indicateurs")
+kable(synd_complet, digits = 2, caption = "Salaire horaire (\\$/h) selon l'appartenance syndicale : tous les indicateurs")
+```
 
-# 3. Comparaison dans les catégories où les effectifs sont suffisants (n_synd >= 10 : cat. 2, 3, 5, 7)
-sous_synd <- subset(recens, CATEGORIE %in% c(2, 3, 5, 7))
-sous_synd$CATEGORIE <- droplevels(sous_synd$CATEGORIE)
+### B.6 Autres tableaux et graphiques {-}
 
-sal_synd_cat <- sapply(split(sous_synd$SAL_HOR, list(sous_synd$SYNDICAT, sous_synd$CATEGORIE)),
-                       calculer_indicateurs)
-knitr::kable(sal_synd_cat, digits = 2,
-             caption = "Salaire horaire ($) selon le syndicat dans les catégories 2, 3, 5 et 7")
 
+```{r annexe-etudes-orig, fig.height=3, fig.cap="Répartition des niveaux d'études selon les codes d'origine (% de 599)"}
+# Partie 1 - Q8 : codes d'origine
+tab_etud_orig <- rbind(Effectif = as.vector(eff_etud),
+                       "Fréquence (%)" = round(100 * as.vector(prop.table(eff_etud)), 1))
+colnames(tab_etud_orig) <- names(eff_etud)
+kable(tab_etud_orig, caption = "Niveaux d'études selon les codes d'origine (n = 599)")
+barplot(100 * prop.table(eff_etud), xlab = "Code niveau d'études",
+        ylab = "Pourcentage (%)", col = "grey80", ylim = c(0, 35))
+```
+
+```{r annexe-effectifs-bruts}
+# Partie 1 - Q10 : effectifs bruts
+t_sup <- table(sous$CATEGORIE, as.numeric(as.character(sous$NIV_ETUDES)) >= 43)
+bruts <- cbind(addmargins(t_sexe, margin = 2),
+               "Bachelor ou plus" = t_sup[, "TRUE"])
+kable(bruts, caption = "Effectifs bruts par catégorie : sexe et diplômés du bachelor ou plus (n = 273)")
+```
+
+```{r annexe-sexe-cat, fig.height=3.2, fig.cap="Salaire horaire selon le sexe à l'intérieur des catégories 1, 2 et 5 (n = 273)"}
+# Partie 1 - Q19 : boîtes à moustaches sexe x catégorie
+boxplot(SAL_HOR ~ interaction(SEXE, CATEGORIE), data = sous,
+        xlab = "Sexe et catégorie professionnelle", ylab = "Salaire horaire ($)",
+        col = c("lightpink", "lightblue"))
+legend("topright", legend = c("Femmes", "Hommes"), fill = c("lightpink", "lightblue"), cex = 0.8)
+```
+
+```{r annexe-sexe-global, fig.height=3, fig.cap="Salaire horaire selon le sexe, sur l'ensemble de l'échantillon (n = 599)"}
+par(mar = c(4, 4, 1, 1))
+boxplot(SAL_HOR ~ SEXE, data = recens, horizontal = TRUE, las = 1,
+        xlab = "Salaire horaire ($)", ylab = "", col = c("lightpink", "lightblue"))
+```
+
+```{r annexe-synd-boxplot, fig.height=3.2, fig.cap="Salaire horaire selon l'appartenance syndicale dans les catégories 2, 3, 5 et 7"}
 boxplot(SAL_HOR ~ interaction(SYNDICAT, CATEGORIE), data = sous_synd,
         xlab = "Appartenance syndicale et catégorie", ylab = "Salaire horaire ($)",
-        main = "Salaire horaire selon le syndicat (catégories 2, 3, 5 et 7)",
-        col = c("grey85", "steelblue"))
-legend("topright", legend = c("Non syndiqué", "Syndiqué"),
-       fill = c("grey85", "steelblue"), cex = 0.8)
+        col = c("grey85", "steelblue"), cex.axis = 0.8)
+legend("topright", legend = c("Non syndiqué", "Syndiqué"), fill = c("grey85", "steelblue"), cex = 0.8)
 ```
 
-**Appartenance syndicale et salaire horaire**
-
-- **Répartition par catégorie (n = 599) :** 103 personnes sur 599 sont syndiquées (17,2 %), avec de forts écarts selon la catégorie. Aucune personne n'est syndiquée en catégorie 6 (10 personnes seulement), et les taux sont faibles en catégories 1, 4 et 5 (10,9 %, 6,2 % et 10,6 %). Le taux le plus élevé est en catégorie 7 (33,3 %), suivie des catégories 8 (25,0 %) et 2 (24,8 %).
-- **Écart global :** les personnes syndiquées ont un salaire médian plus élevé que les non-syndiquées (20,00 $ contre 14,00 $ ; moyennes de 21,06 $ contre 17,24 $), et des salaires moins dispersés (écart-type de 8,42 $ contre 11,69 $).
-- **Comparaison par catégorie :** six catégories comptent moins de 10 syndiqués, ce qui est trop peu pour comparer (le seuil de 10 est un choix arbitraire). Parmi les quatre restantes, la médiane et la moyenne des syndiqués sont plus élevées en catégories 3, 5 et 7 (par exemple, médiane de 14,52 $ contre 9,50 $ en catégorie 3 et de 28,40 $ contre 14,75 $ en catégorie 7). Ce n'est pas le cas en catégorie 2 (professions libérales) : médiane de 17,00 $ contre 20,00 $ et moyenne de 20,92 $ contre 24,93 $, car les non-syndiqués y comptent de très hauts salaires (maximum de 75,00 $ contre 41,20 $ chez les syndiqués). Les conclusions ne sont donc pas les mêmes globalement et à l'intérieur des catégories.
-- **Limites :** ces écarts sont descriptifs. Les effectifs de syndiqués sont faibles (33, 20, 10 et 12 personnes dans les catégories 2, 3, 5 et 7), et les différences peuvent aussi refléter le poste, l'âge ou d'autres caractéristiques non observées. Ils ne permettent pas de conclure à un effet du syndicat sur le salaire.
-
-## 23. Formuler trois constats étayés par des résultats chiffrés, puis deux limites de l’analyse (sélection de l’échantillon, variables omises, données anciennes, etc.).
-
-## 23. Formuler trois constats étayés par des résultats chiffrés, puis deux limites de l'analyse (sélection de l'échantillon, variables omises, données anciennes, etc.).
-
-**Trois constats**
-
- **Les salaires diffèrent nettement selon la catégorie professionnelle.** La médiane est de 20 $ en catégories 1 et 2 (gestion/finance et professions libérales) contre 14 $ en catégorie 5 (bureau/administration). Les salaires sont aussi beaucoup plus dispersés dans les catégories 1 et 2 (écarts-types de 16,41 $ et 13,73 $) qu'en catégorie 5 (4,40 $). Comme la distribution des salaires est asymétrique à droite (moyenne de 17,90 $ contre une médiane de 15,0 $), nous comparons surtout les médianes.
-
- **Le niveau d'études est associé à un salaire plus élevé.** La médiane passe de 12,5 $ (niveaux 32-39, 232 personnes) à 14,5 $ (40-42, 215 personnes), 18,25 $ (bachelor, 114 personnes) et 19,8 $ (master, 29 personnes). Cette association est descriptive : elle ne mesure pas l'effet propre du diplôme.
-
- **L'écart de salaire entre femmes et hommes dépend du niveau de comparaison.** Sur l'ensemble de l'échantillon, la médiane des hommes (15,70 $) dépasse celle des femmes (14,0 $). Cet écart se retrouve en catégories 1 et 2 (2,0 $ et 2,6 $ de plus pour les hommes), mais il disparaît en catégorie 5, où la médiane est légèrement plus élevée chez les femmes (14,13 $ contre 13,25 $). Les conclusions ne sont donc pas les mêmes globalement et à l'intérieur des catégories.
-
-**Deux limites**
-
- **Échantillon et période.** Les 599 personnes sont uniquement des personnes ayant un salaire, ce qui exclut par exemple les personnes sans emploi, et les données datent de 2012 : elles décrivent une situation passée et ne permettent pas de généraliser à la population actuelle. Plusieurs groupes comptent aussi peu de personnes (voir le tableau « Effectifs par catégorie et par sexe », par exemple en catégorie 5), ce qui rend leurs comparaisons fragiles.
-
- **Variables omises et analyse descriptive.** Le fichier ne contient ni le nombre d'heures travaillées, ni l'ancienneté, ni le secteur ou le type de contrat, alors que ces facteurs peuvent influencer à la fois le groupe et le salaire. Les écarts observés sont donc descriptifs : ils ne prouvent ni un effet causal du diplôme, du sexe ou du syndicat, ni une discrimination.
-
-
-## 24. Expliquer pourquoi une différence observée entre groupes ne prouve pas une discrimination ni un lien de causalité. Proposer deux variables de contexte qui pourraient modifier les comparaisons.
-
-Une différence observée entre deux groupes ne prouve pas une discrimination, car l'analyse est descriptive : les groupes comparés ne sont pas identiques sur les autres caractéristiques. Discriminer, c'est traiter différemment des personnes dans une situation comparable, ce que ces données ne permettent pas d'isoler. Deux résultats le montrent. Le salaire médian des hommes (15,70 $) dépasse celui des femmes (14,0 $), mais en catégorie 5 l'écart disparaît (14,13 $ pour les femmes contre 13,25 $ pour les hommes), et les femmes y sont très majoritaires (76,6 % de la catégorie). De même, les syndiqués ont un salaire médian plus élevé (20,00 $ contre 14,00 $), mais le sens s'inverse en catégorie 2 (17,00 $ contre 20,00 $). Une partie des écarts globaux vient donc de la composition des groupes. À l'inverse, l'absence d'écart ne prouve pas non plus l'absence de discrimination.
-
-Une différence ne prouve pas non plus un lien de causalité. Les données sont observationnelles : on compare des personnes différentes, et des facteurs non observés peuvent agir à la fois sur le groupe et sur le salaire. Le sens de la relation peut aussi être incertain (par exemple, les emplois les mieux payés sont-ils plus souvent syndiqués, ou le syndicat améliore-t-il le salaire ?). Enfin, avec de petits effectifs, un écart observé peut être dû au hasard de l'échantillon.
-
-Deux variables de contexte pourraient modifier les comparaisons :
-
-- **L'ancienneté ou l'expérience dans l'emploi.** Le salaire augmente souvent avec l'expérience, et celle-ci peut différer selon le sexe, le niveau d'études ou l'appartenance syndicale (carrières interrompues, entrée plus récente dans l'emploi, etc.). L'âge n'en est qu'un indicateur imparfait : deux personnes du même âge peuvent avoir des expériences très différentes. Une partie des écarts observés entre groupes pourrait donc venir de cette expérience et pas du groupe lui-même.
-- **Le secteur d'activité et la taille de l'employeur** (public ou privé, petite ou grande entreprise). Les niveaux de salaire et la présence syndicale peuvent varier fortement selon le secteur et la taille de l'employeur. Cette variable pourrait donc expliquer une partie de l'écart observé entre syndiqués et non-syndiqués, et aussi une partie des écarts entre catégories professionnelles.
-
-
-## 25. Discuter ce que les classes de revenu du foyer permettent de décrire et ce qu’elles empêchent de calculer exactement.
-
-```{r}
-# Distribution de REV_FOYER (classes ordonnées de revenu annuel du foyer)
-eff_rev <- table(recens$REV_FOYER)
-tab_rev <- data.frame(
-  Classe        = names(eff_rev),
-  Effectif      = as.vector(eff_rev),
-  Frequence_pct = round(100 * as.vector(prop.table(eff_rev)), 1),
-  Cumulee_pct   = round(100 * cumsum(as.vector(prop.table(eff_rev))), 1)
-)
-knitr::kable(tab_rev, row.names = FALSE,
-             caption = "Répartition des foyers par classe de revenu annuel (n = 599 ; fréquences en % de 599)")
+```{r annexe-age-rev}
+tab_age_k
+tab_rev_k
 ```
 
-**Ce que les classes permettent de décrire :**
-
-- La répartition des foyers entre les classes (effectifs et fréquences) et leur ordre : la classe la plus fréquente est la classe 14 (14,9 % des foyers) et 8,0 % des foyers sont dans la classe 16, la plus élevée.
-- Des positions ordinales. Les fréquences cumulées donnent la classe médiane : la classe 12 (52,4 % des foyers sont dans les classes 1 à 12, contre 40,7 % jusqu'à la classe 11). Le premier quartile est dans la classe 10 et le troisième dans la classe 14.
-- Des comparaisons de type « plus de foyers dans les classes élevées » entre groupes, par exemple avec des pourcentages conditionnels.
-
-**Ce que les classes empêchent de calculer exactement :**
-
-- **La moyenne et l'écart-type.** Les valeurs réelles du revenu ne sont pas connues, seulement la classe. Calculer une moyenne sur les codes 1 à 16 n'aurait pas de sens, car les classes n'ont pas la même largeur (par exemple, la classe 5 couvre 2 000 $ et la classe 6, 5 000 $, d'après l'énoncé). On pourrait approcher la moyenne avec le centre de chaque classe, mais le résultat dépendrait de cette hypothèse, et il est impossible pour une classe sans borne supérieure (à vérifier dans le dictionnaire pour la classe 16).
-- **Les quantiles exacts.** On connaît seulement la classe qui contient la médiane ou un quartile, pas leur valeur en dollars.
-- **Les écarts précis entre foyers.** Deux foyers de la même classe ont des revenus différents, et deux classes voisines peuvent contenir des foyers de revenus proches.
-- **Une discontinuité dans le dictionnaire.** Entre les classes 5 et 6 (12 500–14 500 $ puis 15 000–20 000 $), les revenus entre 14 500 et 15 000 $ ne sont dans aucune classe. Les codes sont donc conservés tels quels.
-- **Un revenu par personne.** Le revenu est celui du foyer (annuel), alors que le salaire est individuel (horaire). Ils ne sont pas comparables directement, et diviser par NB_PERS ne donnerait qu'un ordre de grandeur approximatif.
-
-
-## 26. (Option) Comparer un indicateur de 2012 à un indicateur récent issu d'une source officielle (BLS ou Census Bureau), en vérifiant définitions, champ, unité, période et comparabilité.
-
-```{r}
-# Indicateur du fichier (enquête CPS, juillet 2012) : salaire horaire médian
-med_fichier <- median(recens$SAL_HOR)
-
-# Indicateur récent : BLS, enquête OEWS, mai 2025, tous métiers, médiane du salaire horaire (valeur saisie à la main)
-med_bls_2025 <- 24.51
-
-# 1) Comparaison directe, en dollars courants
-med_bls_2025 / med_fichier - 1
-
-# 2) Prise en compte des prix : indice CPI-U (valeurs saisies à la main)
-cpi_2012 <- 229.815
-cpi_2025 <- 321.465
-cpi_2025 / cpi_2012 - 1
-med_fichier * cpi_2025 / cpi_2012
-med_bls_2025 / (med_fichier * cpi_2025 / cpi_2012) - 1
+```{r annexe-ajustees}
+# Partie 2 - Q5 : comparaison valeurs observées / ajustées
+kable(head(comparaison), caption = "Valeurs observées et ajustées de medv (milliers de \\$, 6 premiers secteurs)")
 ```
 
-Le salaire horaire médian du fichier (2012) est de 15,0 $. Celui des États-Unis en mai 2025, d'après l'enquête OEWS du BLS (tous métiers), est de 24,51 $, soit environ 63 % de plus en dollars courants. Cette comparaison demande des précautions :
-
-- **Unité.** Les deux valeurs sont en dollars courants par heure. Pour tenir compte de la hausse des prix, on utilise l'indice des prix à la consommation (CPI-U), qui augmente d'environ 39,9 % entre mai 2012 et mai 2025. La médiane de 2012 vaut alors environ 20,98 $ en dollars de 2025, et l'écart avec 24,51 $ tombe à environ 17 %.
-- **Champ.** Le fichier est un échantillon de 599 personnes, non pondéré, issu d'une enquête auprès des ménages (CPS). L'enquête OEWS interroge des employeurs et couvre les salariés des établissements non agricoles : elle exclut les indépendants, les employés de maison et les travailleurs familiaux non rémunérés.
-- **Définition.** Le salaire OEWS est le salaire brut de base, avec primes de production, commissions et pourboires, mais sans les heures supplémentaires. La définition exacte de `SAL_HOR` dans le fichier n'est pas précisée.
-- **Période.** Juillet 2012 pour le fichier, mai 2025 pour l'enquête OEWS, soit environ 13 ans d'écart.
-- **Comparabilité.** Les deux sources diffèrent par leur type d'enquête, leur champ et leur définition du salaire : une partie de l'écart peut venir de ces différences et pas seulement du temps. La comparaison reste donc indicative.
-
-## Questions transversales
-
-## Questions transversales
-
-**Quels contrôles R vérifient la qualité des données importées ?**
-Après `read.table()`, on vérifie la taille avec `dim()` et `names()`, les types avec `str()`, les modalités présentes avec `summary()` et `table()`, les valeurs manquantes avec `is.na()`, et les doublons avec `duplicated()`. Un tableau de contrôle regroupe ces résultats. On cherche ensuite les valeurs impossibles ou suspectes avec des règles écrites, sans supprimer les observations.
-
-**Quelle différence entre pourcentages globaux et conditionnels avec `prop.table(..., margin = ...)` ?**
-Sans `margin`, `prop.table()` divise chaque effectif par le total du tableau : ce sont des pourcentages globaux, qui répondent à « quelle part de toutes les personnes ? ». Avec `margin = 1`, chaque effectif est divisé par le total de sa ligne : ce sont des pourcentages conditionnels, qui répondent à « quelle part au sein de chaque groupe ? ». Avec `margin = 2`, on divise par le total de la colonne. Quand les groupes ont des tailles différentes (par exemple 46, 133 et 94 personnes en catégories 1, 2 et 5), seuls les pourcentages conditionnels permettent de les comparer, et il faut toujours préciser le dénominateur.
-
-**Pourquoi un boxplot ne suffit-il pas à décrire une distribution ?**
-Un boxplot résume la distribution par cinq valeurs (minimum, quartiles, médiane, maximum) et signale les points atypiques. Il ne montre pas la forme détaillée : plusieurs pics, creux ou concentrations autour de certaines valeurs. Il ne donne pas non plus l'effectif ni la moyenne. Il faut le compléter par un histogramme (dont l'allure dépend du choix des classes) et par des indicateurs chiffrés (moyenne, écart-type, effectifs).
-
-**Comment vérifier la sensibilité aux valeurs extrêmes et reproduire tous les graphiques à partir du script ?**
-Pour la sensibilité, on recalcule les indicateurs (moyenne, médiane, écart-type) avec et sans les valeurs extrêmes, sans modifier le jeu de données, et on compare : la médiane change peu, alors que la moyenne et l'écart-type changent davantage. Pour reproduire les graphiques, le script doit s'exécuter de bout en bout, dans l'ordre, à partir du seul fichier `Recensement.txt` placé dans le même dossier. Chaque graphique est produit par une commande du script (`hist`, `boxplot`, `barplot`, `plot`), et le *Knit* complet du fichier .Rmd régénère l'ensemble.
-
-
-# Partie 2 — Régression sur données réelles
-
-```{r}
-library(MASS)         
-data(Boston)
-x <- Boston$lstat      # X : % de population de statut socio-économique bas
-y <- Boston$medv       # Y : valeur médiane des logements occupés (en milliers de $)
-n <- length(x)
-```
-
-# 1. Représenter le nuage de points de Y en fonction de X avec plot(). Décrire la forme générale de la relation observée : sens, intensité apparente et éventuelle non-linéarité.
-
-```{r}
-plot(x, y, xlab = "lstat (%) ", ylab = "medv (en milliers de $)",
-     main = "Nuage de points : valeur médiane des logements vs % population bas",
-     col = "steelblue", pch = 19)
-```
-
-Le nuage est décroissant : quand lstat augmente, medv diminue. Il est plus étiré que linéaire : la baisse est forte pour lstat faible, plus lente ensuite.
-Un alignement de points à medv = 50 (16 quartiers) apparaît en haut. La valeur semble plafonnée (valeur censurée).
-Les données sont anciennes, limitées à une ville, et l'étude reste descriptive, sans lien causal.
-
- # 2. Estimer la droite des moindres carrés de deux manières : (a) calculer ses coefficients à partir des formules du cours ; (b) utiliser lm() puis summary(). Vérifier que les résultats concordent et tracer la droite sur le nuage de points avec abline(). Interpréter la pente et l’ordonnée à l’origine dans le contexte des données.
-
-```{r}
-# (a) Formules du cours
-cov_xy <- mean((x - mean(x)) * (y - mean(y)))
-var_x  <- mean((x - mean(x))^2)
-a_chap <- cov_xy / var_x
-b_chap <- mean(y) - a_chap * mean(x)
-c(a = a_chap, b = b_chap)
-
-# Vérification : la droite passe par le point moyen (x̄, ȳ)
-c(y_moyen = mean(y), droite_en_x_moyen = a_chap * mean(x) + b_chap)
-
-# (b) Avec lm(),
-modele <- lm(medv ~ lstat, data = Boston)
-coef(modele)
+```{r annexe-modeles, echo=TRUE}
 summary(modele)
-
-# Nuage + droite
-plot(x, y, xlab = "lstat (%)", ylab = "medv (milliers de $)",
-     main = "Droite des moindres carrés de medv en lstat", pch = 19, col = "grey40")
-abline(modele, col = "red", lwd = 2)
-points(mean(x), mean(y), pch = 4, cex = 2, lwd = 3, col = "blue") 
- ```
-
-
-Les deux méthodes donnent la même droite : $\widehat{medv} = 34,55 - 0,950 \times lstat$.
-
-- **Pente :** quand le pourcentage de population de statut socio-économique bas (lstat) augmente de 1 point, la valeur médiane des logements (medv) diminue en moyenne d'environ 0,95 millier de dollars.
-- **Ordonnée à l'origine :** 34,55 est la valeur médiane prédite pour un quartier où lstat vaudrait 0 %, soit environ 34 550 $. Cette valeur n'est pas observée dans les données (lstat minimum : 1,73 %), donc elle s'interprète avec prudence.
-
-## 3. Calculer le coefficient de corrélation linéaire entre X et Y ainsi que le coefficient de détermination R² du modèle linéaire. Expliquer ce que mesurent ces deux indicateurs et commenter les valeurs obtenues.
-
-```{r}
-# Coefficient de corrélation linéaire 
-r <- cov(x, y) / (sd(x) * sd(y))
-r
-cor(x, y)                      # vérification avec cor()
-
-# Coefficient de détermination 
-R2 <- summary(modele)$r.squared
-R2
-r^2                            
-```
-
-**Le coefficient de corrélation linéaire $r$** mesure le sens et l'intensité de la liaison linéaire entre lstat et medv. Il est compris entre −1 et 1, et plus il est proche de −1 ou 1, plus les points sont proches d'une droite.
-
-**Le coefficient de détermination $R^2$** mesure la part de la variance de medv expliquée par la droite de régression. Dans le cas linéaire, $R^2 = r^2$.
-
-On obtient $r = -0,74$ : la liaison est négative, medv diminue quand lstat augmente, et elle est assez forte. On obtient $R^2 = 0,54$ : la droite explique environ 54 % de la variance de medv, et les 46 % restants ne sont pas expliqués par la relation linéaire avec lstat.
-
-## 4. Effectuer un test de corrélation de Pearson avec cor.test() dans R, au seuil de 5 %. Formuler les hypothèses du test, présenter la statistique et la p-valeur, puis interpréter la conclusion, sans en déduire un lien de causalité.
-
-```{r}
-test_cor <- cor.test(x, y, method = "pearson")
+summary(modele2)
+summary(modele3)
+summary(modele4)
 test_cor
 ```
 
-On teste au seuil de 5 % les hypothèses suivantes :
+## C. Comparaison avec des données récentes (question optionnelle) {-}
 
-- $H_0$ : la corrélation linéaire entre lstat et medv est nulle ($\rho = 0$) ;
-- $H_1$ : la corrélation linéaire est non nulle ($\rho \neq 0$).
-
-La statistique de test vaut $t = -24,53$ avec 504 degrés de liberté, et la p-valeur est inférieure à $2,2 \times 10^{-16}$. Elle est donc très inférieure à 0,05 : on rejette $H_0$.
-
-Il existe une corrélation linéaire significative, et négative, entre lstat et medv. Ce test montre seulement une association statistique : il ne permet pas de dire que lstat cause la baisse de medv, car d'autres caractéristiques des quartiers peuvent jouer sur les deux variables.
-
-## 5. Obtenir les valeurs ajustées du modèle linéaire avec fitted(). Expliquer ce qu’elles représentent et les comparer aux valeurs observées.
-
-```{r}
-ajustees <- fitted(modele)
-
-
-comparaison <- data.frame(lstat = x, medv_observee = y,
-                          medv_ajustee = round(ajustees, 2))
-knitr::kable(head(comparaison),
-             caption = "Valeurs observées et ajustées de medv (6 premiers quartiers)")
-
-
-c(moyenne_observee = mean(y), moyenne_ajustee = mean(ajustees))
+```{r comparaison-bls}
+# Partie 1 - Q26 (option) : comparaison avec des données récentes
+med_fichier <- median(recens$SAL_HOR)
+med_bls_2025 <- 24.51   # BLS, enquête OEWS, mai 2025, tous métiers (valeur saisie à la main)
+cpi_2012 <- 229.815     # CPI-U, mai 2012 (valeur saisie à la main)
+cpi_2025 <- 321.465     # CPI-U, mai 2025 (valeur saisie à la main)
+med_2012_en_2025 <- med_fichier * cpi_2025 / cpi_2012
 ```
 
-**Valeurs ajustées**
+Le salaire horaire médian du fichier (2012) est de 15,0 \$. Celui des États-Unis en mai 2025, d'après l'enquête OEWS du BLS (tous métiers), est de 24,51 \$, soit environ `r round(100 * (med_bls_2025 / med_fichier - 1))` % de plus en dollars courants. Cette comparaison demande des précautions :
 
-Ce sont les valeurs de medv données par la droite de régression pour chaque quartier : $\hat y_i = \hat a \, x_i + \hat b$. Elles représentent la valeur médiane des logements que le modèle associe au pourcentage lstat du quartier.
+- **Unité** : les deux valeurs sont en dollars courants par heure. L'indice des prix à la consommation (CPI-U) augmente d'environ `r round(100 * (cpi_2025 / cpi_2012 - 1), 1)` % entre mai 2012 et mai 2025 : la médiane de 2012 vaut environ `r round(med_2012_en_2025, 2)` \$ de 2025, et l'écart tombe à environ `r round(100 * (med_bls_2025 / med_2012_en_2025 - 1))` %.
+- **Champ** : le fichier est un échantillon de 599 personnes, non pondéré, issu d'une enquête auprès des ménages (CPS) ; l'enquête OEWS interroge des employeurs et exclut notamment les indépendants.
+- **Définition** : le salaire OEWS inclut primes de production, commissions et pourboires, mais pas les heures supplémentaires ; la définition exacte de SAL_HOR n'est pas précisée.
+- **Période** : juillet 2012 contre mai 2025, soit environ 13 ans d'écart.
 
-**Comparaison avec les valeurs observées**
+Les deux sources diffèrent par leur type d'enquête, leur champ et leur définition : une partie de l'écart peut venir de ces différences, et la comparaison reste indicative. Les deux jeux de données n'ont pas été fusionnés.
 
-- Certaines valeurs ajustées sont proches des valeurs observées (29,60 contre 28,7 pour le 6ᵉ quartier).
-- D'autres en sont assez éloignées (29,49 contre 36,2 pour le 5ᵉ quartier).
-- Les deux séries ont la même moyenne (22,53).
+## D. Questions transversales {-}
 
-La droite ne reproduit donc pas chaque valeur observée, elle donne une tendance moyenne.
+- **Contrôles de qualité** : `dim()`, `names()`, `str()`, `summary()`, `table()`, `is.na()` et `duplicated()`, complétés par des règles écrites sur les valeurs impossibles ou suspectes, sans suppression (section 2.3).
+- **Pourcentages globaux et conditionnels** : sans `margin`, `prop.table()` divise par le total du tableau (part de toutes les personnes) ; avec `margin = 1` ou `2`, par le total de la ligne ou de la colonne (part au sein de chaque groupe). Seuls les seconds permettent de comparer des groupes de tailles différentes, en précisant le dénominateur.
+- **Limites du boxplot** : il résume la distribution par cinq valeurs et signale les points atypiques, mais ne montre ni plusieurs pics, ni les creux, ni l'effectif, ni la moyenne ; il doit être complété par un histogramme et des indicateurs.
+- **Sensibilité et reproductibilité** : les indicateurs sont recalculés avec et sans les valeurs extrêmes, sans modifier les données (Tableau \ref{tab:sensibilite}). Le fichier .Rmd s'exécute de bout en bout à partir du seul fichier `Recensement.txt` placé dans le même dossier et régénère tous les tableaux et graphiques.
 
-## 6. Calculer les résidus du modèle et leur écart-type empirique avec sd(residuals(modele)). Représenter leur histogramme, leur boîte à moustaches et leur nuage de points en fonction de X ; ajouter sur ce dernier les lignes horizontales correspondant à ± deux fois cet écart-type empirique. Distinguer cette quantité de sigma(modele), estimation usuelle de l’écart-type des erreurs. Que révèlent ces graphiques sur la qualité de l’ajustement ?
+## E. Code R complet {-}
 
-```{r}
-res <- residuals(modele)          # résidus : medv observée - medv ajustée
-sd_res <- sd(res)                 # écart-type empirique des résidus (divise par n - 1)
-sd_res
-sigma(modele)                     # écart-type des erreurs estimé par lm (divise par n - 2)
-
-par(mfrow = c(1, 2))
-hist(res, main = "Histogramme des résidus", xlab = "Résidus")
-boxplot(res, main = "Boîte à moustaches des résidus", ylab = "Résidus")
-par(mfrow = c(1, 1))
-
-plot(x, res, pch = 19, col = "grey40", xlab = "lstat (%)", ylab = "Résidus",
-     main = "Résidus en fonction de lstat")
-abline(h = 0, col = "red")
-abline(h = c(-2, 2) * sd_res, col = "blue", lty = 2)
-
-sum(abs(res) > 2 * sd_res)
-
-residus_positifs <- sum(res > 2 * sd_res)
-residus_negatifs <- sum(res < -2 * sd_res)
-c(residus_positifs = residus_positifs, residus_negatifs = residus_negatifs)
+```{r annexe-code, ref.label=setdiff(knitr::all_labels(), c("annexe-code")), echo=TRUE, eval=FALSE}
 ```
-
-**Écart-type des résidus et sigma(modele)**
-
-- `sd(residuals(modele))` vaut 6,21 : c'est l'écart-type empirique des résidus, calculé en divisant par $n-1$. Il décrit la dispersion des résidus observés.
-- `sigma(modele)` vaut 6,22 : c'est l'estimation de l'écart-type des erreurs du modèle, calculée en divisant par $n-2$ car deux paramètres ($\hat a$ et $\hat b$) ont été estimés.
-- Les deux valeurs sont très proches ici car $n = 506$ est grand.
-
-**Ce que montrent les graphiques**
-
-- L'histogramme et la boîte à moustaches sont asymétriques : les grands résidus, c'est-à-dire ceux qui dépassent deux écarts-types, sont presque tous positifs (30 au-dessus de $+2 \times 6,21$ contre un seul en dessous de $-2 \times 6,21$).
-- Ces 31 quartiers situés hors des bandes sont mal expliqués par la droite : leur valeur est presque toujours sous-estimée.
-- Les résidus ne sont pas répartis au hasard autour de 0 : ils sont surtout positifs pour les faibles et les fortes valeurs de lstat, et négatifs entre les deux.
-
-L'ajustement linéaire est donc imparfait : il reste dans les résidus une forme courbe que la droite ne prend pas en compte.
-
-## 7. Choisir une nouvelle valeur de X et prévoir la valeur correspondante de Y à l’aide de predict(). Indiquer la valeur choisie, la prévision obtenue et la manière de l’interpréter.
-
-```{r}
-
-nouveau <- data.frame(lstat = 20)
-predict(modele, newdata = nouveau)
-a_chap * 20 + b_chap
-```
-
-**Valeur choisie et prévision**
-
-On choisit lstat = 20 %. La droite de régression prévoit $\hat y = \hat a \times 20 + \hat b = 15,55$, soit une valeur médiane des logements d'environ 15 550 dollars.
-
-**Interprétation**
-
-C'est la valeur moyenne que la droite associe à un quartier où 20 % de la population a un statut socio-économique bas, pas une valeur exacte : la valeur réelle d'un tel quartier peut s'en écarter (écart-type des résidus de 6,21). La valeur 20 est comprise dans l'intervalle observé de lstat (1,73 à 37,97), donc la prévision a un sens ; elle n'en aurait pas pour une valeur éloignée des données.
-
-## 8. Construire un régressogramme : (a) découper X avec cut() en six classes : X ≤ 5 ; 5 < X ≤ 10 ; 10 < X ≤ 15 ; 15 < X ≤ 20 ; 20 < X ≤ 25 ; X > 25 ; (b) calculer la moyenne de Y dans chaque classe ; (c) représenter ces moyennes par une fonction constante par morceaux. Construire aussi une courbe reliant les moyennes des classes aux abscisses représentatives choisies, en justifiant ce choix pour les deux classes extrêmes non bornées. Comparer ces représentations à la droite de régression.
-
-```{r}
-
-# (a) Découpage de lstat en 6 classes
-classes <- cut(x, breaks = c(0, 5, 10, 15, 20, 25, Inf))
-table(classes)
-
-# (b) Moyenne de medv dans chaque classe
-moy_y <- tapply(y, classes, mean)
-
-# Abscisses choisies : moyenne de lstat dans chaque classe
-moy_x <- tapply(x, classes, mean)
-
-# Valeur de la droite de régression en ces abscisses (pour comparer)
-droite <- predict(modele, newdata = data.frame(lstat = moy_x))
-
-knitr::kable(data.frame(Effectif = as.vector(table(classes)),
-                        Moy_lstat = round(moy_x, 2),
-                        Moy_medv = round(moy_y, 2),
-                        Droite = round(droite, 2)),
-             caption = "Régressogramme : moyenne de medv par classe de lstat")
-
-# (c) Fonction constante par morceaux + courbe des moyennes + droite
-plot(x, y, pch = 19, col = "grey70", xlab = "lstat (%)", ylab = "medv (milliers de $)",
-     main = "Régressogramme et droite de régression")
-bornes <- c(min(x), 5, 10, 15, 20, 25, max(x))
-segments(bornes[-7], moy_y, bornes[-1], moy_y, col = "blue", lwd = 3)
-lines(moy_x, moy_y, type = "b", pch = 19, col = "darkgreen", lwd = 2)
-abline(modele, col = "red", lwd = 2)
-legend("topright", legend = c("Moyennes par classe", "Courbe des moyennes", "Droite de régression"),
-       col = c("blue", "darkgreen", "red"), lwd = 2)
-```
-
-**Choix des abscisses**
-
-Chaque moyenne de medv est placée à la moyenne de lstat des quartiers de la classe. Pour les classes intérieures, cette valeur est proche du centre de la classe. Pour les deux classes extrêmes (lstat ≤ 5 et lstat > 25), il n'y a pas de centre car elles ne sont pas bornées : la moyenne de lstat dans la classe (3,85 et 29,65) évite de fixer une borne arbitraire et place le point là où se trouvent réellement les quartiers.
-
-**Comparaison avec la droite de régression**
-
-- Les moyennes de medv diminuent de 37,79 à 11,81 quand lstat augmente : on retrouve la tendance décroissante de la droite.
-- Au centre, la droite est proche des moyennes de classe (22,69 contre 20,63 pour la classe ]10,15]).
-- Aux extrémités, elle s'en écarte nettement : elle sous-estime la moyenne pour lstat ≤ 5 (30,90 contre 37,79) et pour lstat > 25 (6,39 contre 11,81).
-
-Le régressogramme montre donc une relation courbe : forte baisse de medv pour les faibles valeurs de lstat, puis baisse plus lente. La droite ne capte pas cette forme, ce qui confirme ce qu'on a vu sur les résidus.
-
-## 9. Ajuster des modèles polynomiaux de degrés 2, 3 et 4 pour expliquer Y par X. Pour chaque modèle, obtenir le R² avec summary(), tracer la courbe ajustée sur le nuage de points et commenter l’évolution de l’ajustement. Expliquer pourquoi un R² plus élevé sur les données d’ajustement ne garantit pas une meilleure prévision.
-
-```{r}
-# Modèle polynomial de degré 2
-modele2 <- lm(medv ~ poly(lstat, 2), data = Boston)
-summary(modele2)
-plot(x, y, xlab = "lstat (%)", ylab = "medv (milliers de $)",
-     main = "Modèle polynomial de degré 2", pch = 19, col = "grey40")
-ajustees2 <- fitted(modele2)
-lines(sort(x), ajustees2[order(x)], col = "red", lwd = 2)
-
-# Modèle polynomial de degré 3
-modele3 <- lm(medv ~ poly(lstat, 3), data = Boston)
-summary(modele3)
-plot(x, y, xlab = "lstat (%)", ylab = "medv (milliers de $)",
-     main = "Modèle polynomial de degré 3", pch = 19, col = "grey40")
-ajustees3 <- fitted(modele3)
-lines(sort(x), ajustees3[order(x)], col = "red", lwd = 2)
-
-# Modèle polynomial de degré 4
-modele4 <- lm(medv ~ poly(lstat, 4), data = Boston)
-summary(modele4)
-plot(x, y, xlab = "lstat (%)", ylab = "medv (milliers de $)",
-     main = "Modèle polynomial de degré 4", pch = 19, col = "grey40")
-ajustees4 <- fitted(modele4)
-lines(sort(x), ajustees4[order(x)], col = "red", lwd = 2)
-
-c(R2_deg1 = summary(modele)$r.squared,
-  R2_deg2 = summary(modele2)$r.squared,
-  R2_deg3 = summary(modele3)$r.squared,
-  R2_deg4 = summary(modele4)$r.squared)
-```
-
-**Évolution de l'ajustement**
-
-Le $R^2$ augmente avec le degré et les courbes suivent de mieux en mieux la forme courbe du nuage. Le gain est important entre la droite et le degré 2, puis faible pour les degrés 3 et 4, dont les courbes sont proches de celle du degré 2.
-
-**Pourquoi un $R^2$ plus élevé ne garantit pas une meilleure prévision**
-
-Le $R^2$ est calculé sur les données qui ont servi à ajuster le modèle, et il augmente toujours quand on ajoute un degré. Un polynôme de degré élevé peut donc coller aux particularités de cet échantillon plutôt qu'à la tendance générale, et moins bien prévoir medv pour de nouveaux quartiers, surtout aux extrémités de lstat.
-
-## 10. Calculer avec AIC() le critère AIC du modèle linéaire et de chacun des modèles polynomiaux étudiés. Comparer les valeurs obtenues en tenant compte également de la qualité de l’ajustement, des graphiques et de la complexité des modèles ; justifier votre choix sans considérer le plus petit AIC comme un critère suffisant à lui seul.
-
-```{r}
-c(AIC_deg1 = AIC(modele),
-  AIC_deg2 = AIC(modele2),
-  AIC_deg3 = AIC(modele3),
-  AIC_deg4 = AIC(modele4))
-```
-
-**Comparaison des AIC**
-
-L'AIC diminue à chaque degré : il baisse fortement entre le degré 1 et le degré 2 (−118), puis beaucoup moins aux degrés 3 et 4 (environ −21 à chaque fois). Le plus petit AIC est celui du degré 4.
-
-**Choix du modèle**
-
-- **Qualité de l'ajustement :** le $R^2$ passe de 0,544 à 0,641 avec le degré 2, puis n'augmente plus que faiblement (0,658 puis 0,673).
-- **Graphiques :** le degré 2 capte déjà la forme courbe du nuage, et les courbes des degrés 3 et 4 en sont proches.
-- **Complexité :** chaque degré ajoute un paramètre, ce qui rend le modèle plus difficile à interpréter et augmente le risque de coller aux particularités de l'échantillon.
-
-On retient donc le modèle de degré 2 : il apporte l'essentiel de l'amélioration par rapport à la droite avec un seul paramètre en plus. Le degré 4 a le plus petit AIC, mais son gain sur le $R^2$ et sur les graphiques est faible par rapport à sa complexité supplémentaire.
