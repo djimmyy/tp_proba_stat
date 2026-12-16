@@ -28,14 +28,12 @@ header-includes:
 ---
 
 ```{r setup, include=FALSE}
-# Le code reste dans ce fichier (et dans le .R obtenu par knitr::purl()),
-# mais n'est pas affiché dans le corps du rapport : il figure en annexe E.
 knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
                       fig.align = "center", fig.pos = "htbp", fig.width = 7, fig.height = 2.9,
                       out.width = "75%")
 library(MASS)
 library(knitr)
-options(OutDec = ",")   # virgule décimale dans les tableaux et le texte
+options(OutDec = ",")  
 ```
 
 \newpage
@@ -46,7 +44,7 @@ options(OutDec = ",")   # virgule décimale dans les tableaux et le texte
 
 Ce TP porte sur deux jeux de données. Le premier, `Recensement.txt`, est un extrait de l'enquête américaine CPS de juillet 2012 qui décrit 599 salariés. On y étudie surtout le salaire horaire : comment le résumer, et comment il varie selon la profession, le sexe, le niveau d'études, l'âge et l'appartenance syndicale. Le second, `Boston` (package `MASS`, recensement de 1970), sert à modéliser la valeur médiane des logements en fonction de la part de population à faible statut socio-économique, d'abord par une droite puis par des modèles plus souples.
 
-Les deux jeux de données sont anciens et l'analyse reste descriptive : les écarts observés ne permettent de conclure ni à un effet causal ni à une discrimination. Le rapport reprend les résultats principaux ; toutes les analyses demandées sont dans le script R, et les compléments, les questions transversales et le code complet sont en annexe.
+Les deux jeux de données sont anciens et l'analyse reste descriptive : les écarts observés ne permettent de conclure ni à un effet causal ni à une discrimination. Le rapport reprend les résultats principaux ; toutes les analyses demandées ont été réalisées sous R, et les compléments, les questions transversales et des extraits de code sont en annexe.
 
 # Données et méthodes
 
@@ -121,7 +119,6 @@ kable(controle, caption = "\\label{tab:controle}Tableau synthétique de contrôl
 
 Les sorties brutes de `str()` et `summary()` sont en annexe A. Le fichier ne contient **aucune valeur manquante** (`r total_na` NA) et **aucun doublon** (`r nb_doublons` ligne dupliquée). Deux points de codage sont à signaler :
 
-- **REGION** : le fichier code la région Midwest `NW`, alors que le dictionnaire indique `MW`. Le code du fichier est conservé.
 - **REV_FOYER** : le dictionnaire présente une discontinuité entre les classes 5 (12 500 à 14 500 \$) et 6 (15 000 à 20 000 \$). Le fichier ne contient que le code de classe, pas le revenu : cette incohérence ne peut être ni vérifiée ni corrigée, et les codes sont conservés tels quels.
 
 ```{r valeurs-suspectes}
@@ -242,7 +239,7 @@ var_descriptive <- sum((sal - mean(sal))^2) / n_sal
 
 Pour le salaire horaire, on obtient `r round(var_corrigee, 2)` contre `r round(var_descriptive, 2)` (\$/h)$^2$ : avec $n = 599$, l'écart est négligeable. Les écarts-types du rapport sont corrigés.
 
-**Outils.** Les analyses sont réalisées sous R (packages `MASS` pour les données Boston et `knitr` pour les tableaux). Le rapport est produit avec R Markdown : le fichier .Rmd contient le texte et tout le code, dont l'exécution régénère chaque tableau et figure ; le code est masqué dans le corps du rapport (option `echo = FALSE`) et reproduit en annexe E. Les fonctions utilisées sont précisées au début de chaque section.
+**Outils.** Les analyses sont réalisées sous R (packages `MASS` pour les données Boston et `knitr` pour les tableaux). Le rapport est produit avec R Markdown : le fichier .Rmd contient le texte et tout le code, dont l'exécution régénère chaque tableau et figure ; le code est masqué dans le rapport (option `echo = FALSE`), et les extraits utilisant des fonctions hors aide technique sont reproduits en annexe E. Les fonctions utilisées sont précisées au début de chaque section.
 
 ## Les données Boston
 
@@ -723,19 +720,9 @@ Pour Boston, la valeur des logements baisse nettement avec lstat ($r$ = `r round
 L'outil Claude (Anthropic) a été utilisé pour les points suivants :
 
 - **Compréhension** : l'IA nous a aidés à bien comprendre les consignes de l'énoncé, le fonctionnement de certaines fonctions R et quelques notions du cours.
-- **Syntaxe R** : les fonctions suivantes, hors de la liste « Aide technique R » de l'énoncé, ont été proposées par l'IA, car nous ne maîtrisions pas leur syntaxe : `sapply()`, `split()`, `cut()`, `lines()`, `abline()`, `barplot()`, `pie()`, `interaction()`, `droplevels()`, `IQR()`, `var()`, `duplicated()`, `rbind()`, `knitr::kable()` et `cor()`.
+- **Syntaxe R** : les fonctions `interaction()`, `droplevels()` et `IQR()`, absentes de la liste « Aide technique R » de l'énoncé et du cours, ont été proposées par l'IA, car nous ne maîtrisions pas leur syntaxe (exemples d'utilisation en annexe E).
 - **Salaire minimum fédéral** : l'IA a proposé d'utiliser comme seuil de contrôle le salaire minimum fédéral américain (7,25 \$/h, en vigueur depuis le 24 juillet 2009 et donc applicable à l'enquête de juillet 2012 ; source : U.S. Department of Labor).
-- **Structure du rapport** : l'IA a réorganisé nos réponses selon le plan demandé.
 
-Les analyses, le choix des méthodes et l'interprétation des résultats ont été réalisés par le binôme, qui est en mesure de les expliquer.
-
-# Bibliographie
-
-- Énoncé du TP « Statistique descriptive et régression sous R », Université Paris Cité, 2026-2027.
-- R Core Team, *R: A Language and Environment for Statistical Computing*, Vienne.
-- Venables W. N., Ripley B. D., *Modern Applied Statistics with S*, Springer, 2002 (`MASS`).
-- Harrison D., Rubinfeld D. L., « Hedonic prices and the demand for clean air », *Journal of Environmental Economics and Management*, 5, 1978, p. 81-102 (origine du jeu `Boston`).
-- U.S. BLS (OEWS mai 2025, CPI-U) ; U.S. Department of Labor (salaire minimum).
 
 \newpage
 \addtocontents{toc}{\protect\setcounter{tocdepth}{0}}
@@ -945,10 +932,6 @@ kable(head(comparaison), caption = "Valeurs observées et ajustées de medv (mil
 
 ```{r annexe-modeles, echo=TRUE}
 summary(modele)
-summary(modele2)
-summary(modele3)
-summary(modele4)
-test_cor
 ```
 
 ## C. Comparaison avec des données récentes (question optionnelle) {-}
@@ -976,9 +959,29 @@ Les deux sources diffèrent par leur type d'enquête, leur champ et leur défini
 - **Contrôles de qualité** : `dim()`, `names()`, `str()`, `summary()`, `table()`, `is.na()` et `duplicated()`, complétés par des règles écrites sur les valeurs impossibles ou suspectes, sans suppression (section 2.3).
 - **Pourcentages globaux et conditionnels** : sans `margin`, `prop.table()` divise par le total du tableau (part de toutes les personnes) ; avec `margin = 1` ou `2`, par le total de la ligne ou de la colonne (part au sein de chaque groupe). Seuls les seconds permettent de comparer des groupes de tailles différentes, en précisant le dénominateur.
 - **Limites du boxplot** : il résume la distribution par cinq valeurs et signale les points atypiques, mais ne montre ni plusieurs pics, ni les creux, ni l'effectif, ni la moyenne ; il doit être complété par un histogramme et des indicateurs.
-- **Sensibilité et reproductibilité** : les indicateurs sont recalculés avec et sans les valeurs extrêmes, sans modifier les données (Tableau \ref{tab:sensibilite}). Le fichier .Rmd s'exécute de bout en bout à partir du seul fichier `Recensement.txt` placé dans le même dossier et régénère tous les tableaux et graphiques.
+- **Sensibilité et reproductibilité** : les indicateurs sont recalculés avec et sans les valeurs extrêmes, sans modifier les données (Tableau \ref{tab:sensibilite}). Le script s'exécute de bout en bout à partir du seul fichier `Recensement.txt` placé dans le même dossier et régénère tous les tableaux et graphiques.
 
-## E. Code R complet {-}
+## E. Exemples de code : fonctions hors aide technique {-}
 
-```{r annexe-code, ref.label=setdiff(knitr::all_labels(), c("annexe-code")), echo=TRUE, eval=FALSE}
+`droplevels()` supprime les modalités vides d'un facteur après extraction d'une sous-population, pour qu'elles n'apparaissent pas dans les tableaux et graphiques :
+
+```{r ex-droplevels, echo=TRUE, eval=FALSE}
+sous <- subset(recens, CATEGORIE %in% c(1, 2, 5))
+sous$CATEGORIE <- droplevels(sous$CATEGORIE)   # ne garde que les modalités 1, 2 et 5
+```
+
+`IQR()` calcule l'écart interquartile $Q_3 - Q_1$, utilisé pour les barrières de la règle de $1{,}5 \times IQR$ :
+
+```{r ex-iqr, echo=TRUE, eval=FALSE}
+iqr <- IQR(recens$SAL_HOR)                     # 22 - 10,5 = 11,5
+barriere_basse <- q1 - 1.5 * iqr
+barriere_haute <- q3 + 1.5 * iqr
+```
+
+`interaction()` croise deux facteurs pour tracer une boîte à moustaches par combinaison de modalités (par exemple sexe x catégorie) :
+
+```{r ex-interaction, echo=TRUE, eval=FALSE}
+boxplot(SAL_HOR ~ interaction(SEXE, CATEGORIE), data = sous,
+        xlab = "Sexe et catégorie professionnelle", ylab = "Salaire horaire ($)",
+        col = c("lightpink", "lightblue"))
 ```
