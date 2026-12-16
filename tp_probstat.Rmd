@@ -239,9 +239,16 @@ var_descriptive <- sum((sal - mean(sal))^2) / n_sal
 
 Pour le salaire horaire, on obtient `r round(var_corrigee, 2)` contre `r round(var_descriptive, 2)` (\$/h)$^2$ : avec $n = 599$, l'écart est négligeable. Les écarts-types du rapport sont corrigés.
 
-**Outils.** Les analyses sont réalisées sous R (packages `MASS` pour les données Boston et `knitr` pour les tableaux). Le rapport est produit avec R Markdown : le fichier .Rmd contient le texte et tout le code, dont l'exécution régénère chaque tableau et figure ; le code est masqué dans le rapport (option `echo = FALSE`), et les extraits utilisant des fonctions hors aide technique sont reproduits en annexe E. Les fonctions utilisées sont précisées au début de chaque section.
+## Questions transversales {-}
 
-## Les données Boston
+- **Contrôles de qualité** : `dim()`, `names()`, `str()`, `summary()`, `table()`, `is.na()` et `duplicated()`, complétés par des règles écrites sur les valeurs impossibles ou suspectes, sans suppression (section 2.3).
+- **Pourcentages globaux et conditionnels** : sans `margin`, `prop.table()` divise par le total du tableau (part de toutes les personnes) ; avec `margin = 1` ou `2`, par le total de la ligne ou de la colonne (part au sein de chaque groupe). Seuls les seconds permettent de comparer des groupes de tailles différentes, en précisant le dénominateur.
+- **Limites du boxplot** : il résume la distribution par cinq valeurs et signale les points atypiques, mais ne montre ni plusieurs pics, ni les creux, ni l'effectif, ni la moyenne ; il doit être complété par un histogramme et des indicateurs.
+- **Sensibilité et reproductibilité** : les indicateurs sont recalculés avec et sans les valeurs extrêmes, sans modifier les données (Tableau \ref{tab:sensibilite}). Le script s'exécute de bout en bout à partir du seul fichier `Recensement.txt` placé dans le même dossier et régénère tous les tableaux et graphiques.
+
+
+
+## Partie 2: Les données Boston
 
 ```{r boston-import}
 # Partie 2 : chargement des données Boston (X = lstat, Y = medv)
@@ -953,13 +960,6 @@ Le salaire horaire médian du fichier (2012) est de 15,0 \$. Celui des États-Un
 - **Période** : juillet 2012 contre mai 2025, soit environ 13 ans d'écart.
 
 Les deux sources diffèrent par leur type d'enquête, leur champ et leur définition : une partie de l'écart peut venir de ces différences, et la comparaison reste indicative. Les deux jeux de données n'ont pas été fusionnés.
-
-## D. Questions transversales {-}
-
-- **Contrôles de qualité** : `dim()`, `names()`, `str()`, `summary()`, `table()`, `is.na()` et `duplicated()`, complétés par des règles écrites sur les valeurs impossibles ou suspectes, sans suppression (section 2.3).
-- **Pourcentages globaux et conditionnels** : sans `margin`, `prop.table()` divise par le total du tableau (part de toutes les personnes) ; avec `margin = 1` ou `2`, par le total de la ligne ou de la colonne (part au sein de chaque groupe). Seuls les seconds permettent de comparer des groupes de tailles différentes, en précisant le dénominateur.
-- **Limites du boxplot** : il résume la distribution par cinq valeurs et signale les points atypiques, mais ne montre ni plusieurs pics, ni les creux, ni l'effectif, ni la moyenne ; il doit être complété par un histogramme et des indicateurs.
-- **Sensibilité et reproductibilité** : les indicateurs sont recalculés avec et sans les valeurs extrêmes, sans modifier les données (Tableau \ref{tab:sensibilite}). Le script s'exécute de bout en bout à partir du seul fichier `Recensement.txt` placé dans le même dossier et régénère tous les tableaux et graphiques.
 
 ## E. Exemples de code : fonctions hors aide technique {-}
 
